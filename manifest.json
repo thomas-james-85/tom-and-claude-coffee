@@ -1,7 +1,7 @@
 {
   "id": "tom-and-claude-coffee",
   "name": "Tom & Claude's Coffee",
-  "description": "A clean, simple view of what's loaded: coffee, recipe, live shot and last shot.",
-  "version": "1.1.0",
+  "description": "A clean, simple view of what's loaded, with water level, live shot, last shot and a sleep screen.",
+  "version": "1.2.0",
   "author": "Tom James & Claude"
 }

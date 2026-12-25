@@ -117,6 +117,24 @@
     .coffee h1 { font-size: 42px; }
     .chart { min-height: 160px; }
   }
+
+  /* ---------- sleep screen ---------- */
+  .sleep { position: fixed; inset: 0; z-index: 50; background: radial-gradient(ellipse at 50% 38%, #3a2418 0%, #1f140e 55%, #140d09 100%);
+    color: #f3e9dc; display: flex; align-items: center; justify-content: center; cursor: pointer;
+    opacity: 0; pointer-events: none; transition: opacity 0.9s ease; }
+  .sleep.on { opacity: 1; pointer-events: auto; }
+  .sleep .inner { display: flex; flex-direction: column; align-items: center; text-align: center; transition: transform 2.5s ease; }
+  .sleep .slogo { width: 190px; height: 190px; border-radius: 50%; box-shadow: 0 18px 60px rgba(0,0,0,0.45), 0 0 0 6px rgba(243,233,220,0.06); }
+  .sleep .sname { margin-top: 30px; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif", serif;
+    font-size: 46px; font-weight: 600; letter-spacing: -0.01em; }
+  .sleep .sname em { font-style: italic; color: #d79a6b; font-weight: 500; }
+  .sleep .stime { margin-top: 26px; font-size: 118px; line-height: 1; font-weight: 200; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+  .sleep .sdate { margin-top: 10px; font-size: 21px; color: rgba(243,233,220,0.62); letter-spacing: 0.02em; }
+  .sleep .sinfo { margin-top: 34px; display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .sleep .sinfo span { padding: 9px 16px; border-radius: 999px; background: rgba(243,233,220,0.07); border: 1px solid rgba(243,233,220,0.1);
+    font-size: 16px; color: rgba(243,233,220,0.85); }
+  .sleep .sinfo span:empty { display: none; }
+  .sleep .shint { margin-top: 34px; font-size: 13px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(243,233,220,0.4); }
 </style>
 </head>
 <body>
@@ -186,6 +204,16 @@
   </div>
 </footer>
 
+<div class="sleep" id="sleep" aria-label="Machine asleep. Tap to wake.">
+  <div class="inner" id="sleepInner">
+    <img class="slogo" src="logo.png" alt="" onerror="this.style.display='none'">
+    <div class="sname">Tom <em>&amp;</em> Claude's Coffee</div>
+    <div class="stime" id="sTime"></div>
+    <div class="sdate" id="sDate"></div>
+    <div class="sinfo"><span id="sCoffee"></span><span id="sWater"></span></div>
+    <div class="shint" id="sHint">Tap to wake</div>
+  </div>
+</div>
 <script>
 (function () {
   "use strict";
@@ -355,6 +383,45 @@
     el.className = "water" + (empty ? " empty" : low ? " low" : "");
     setText("waterSub", empty ? "Refill" : low ? "Low" : "water");
   }
+
+  // ---------- sleep screen ----------
+  // Shown only on the machine's confirmed state; hiding it never sends a wake.
+  const DIM = 15; let restoreTo = null, wakeAt = 0, sleepShown = false;
+  const DAYS = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+  const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  async function setBrightness(b) { try { await fetch(API + "/api/v1/display/brightness", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brightness: b }) }); } catch (e) {} }
+  async function dim() {
+    try { const d = await get("/api/v1/display"); const cur = Number(d.requestedBrightness); if (isFinite(cur) && cur !== DIM) restoreTo = cur; } catch (e) {}
+    if (restoreTo == null) restoreTo = 100;
+    setBrightness(DIM);
+  }
+  function undim() { setBrightness(restoreTo == null ? 100 : restoreTo); restoreTo = null; }
+  function renderSleep() {
+    const d = new Date();
+    setText("sTime", String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"));
+    setText("sDate", DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()]);
+    const c = (S.wf && S.wf.context) || {};
+    setText("sCoffee", c.coffeeName ? c.coffeeName + " loaded" : "");
+    const wt = $("waterText").textContent; setText("sWater", $("water").hidden ? "" : wt + " water" + ($("water").classList.contains("empty") ? " · refill" : ""));
+    // drift slowly so nothing sits still on the screen for hours
+    const k = Math.floor(Date.now() / 60000);
+    $("sleepInner").style.transform = "translate(" + (Math.sin(k * 0.7) * 26).toFixed(0) + "px," + (Math.cos(k * 0.5) * 18).toFixed(0) + "px)";
+  }
+  function syncSleep() {
+    const m = S.machine, fresh = m && Date.now() - S.machineAt < 8000;
+    const asleep = fresh && m.state && m.state.state === "sleeping" && !(wakeAt && Date.now() - wakeAt < 3000);
+    if (asleep && !sleepShown) { sleepShown = true; setText("sHint", "Tap to wake"); renderSleep(); $("sleep").classList.add("on"); dim(); }
+    else if (!asleep && sleepShown && fresh && m.state.state !== "sleeping") { sleepShown = false; $("sleep").classList.remove("on"); undim(); }
+    if (sleepShown) renderSleep();
+  }
+  $("sleep").addEventListener("click", async () => {
+    wakeAt = Date.now(); setText("sHint", "Waking up");
+    $("sleep").classList.remove("on"); sleepShown = false; undim();
+    try { await fetch(API + "/api/v1/machine/state/idle", { method: "PUT" }); } catch (e) {}
+  });
+  setInterval(syncSleep, 1000);
+  // keep the tablet screen on (the override lasts as long as this socket is open)
+  socket("/ws/v1/display", () => {}, (up) => { if (up) fetch(API + "/api/v1/display/wakelock", { method: "POST" }).catch(() => {}); });
 
   // ---------- live shot ----------
   function startLive() { S.live = { t0: Date.now(), pourT0: null, pts: [], p: 0, f: 0, c: 0 }; $("lastPanel").hidden = true; $("livePanel").hidden = false; }
