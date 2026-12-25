@@ -1,0 +1,450 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tom &amp; Claude's Coffee</title>
+<style>
+  :root {
+    --paper: #f5f1ea;
+    --card: #ffffff;
+    --line: #e6ded2;
+    --ink: #1f1a16;
+    --muted: #6e655c;
+    --soft: #9a9087;
+    --coffee: #8a4b2a;
+    --green: #2f7a4a;
+    --amber: #a8681a;
+    --blue: #2c5a86;
+    --red: #b23b2e;
+    --flow: #3f8f67;
+    --radius: 22px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink);
+    font-family: -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; }
+  body { display: flex; flex-direction: column; padding: 26px 32px 22px; gap: 20px; overflow: hidden; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 600; letter-spacing: 0.01em; }
+  .brand .mark { width: 30px; height: 30px; border-radius: 50%; background: var(--coffee); display: grid; place-items: center; }
+  .brand .mark svg { width: 16px; height: 16px; }
+  .top-right { display: flex; align-items: center; gap: 18px; color: var(--muted); font-size: 15px; }
+  .scale { display: flex; align-items: center; gap: 6px; }
+  .scale .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--soft); }
+  .scale.on .dot { background: var(--green); }
+  .pill { display: inline-flex; align-items: center; gap: 9px; padding: 8px 15px 8px 13px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line); color: var(--ink); font-weight: 600; font-size: 15px; }
+  .pill .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--soft); }
+  .pill.ready .dot { background: var(--green); }
+  .pill.heating .dot, .pill.warn .dot { background: var(--amber); }
+  .pill.busy .dot { background: var(--blue); animation: pulse 1.2s ease-in-out infinite; }
+  .pill.off .dot { background: var(--soft); }
+  .pill.error .dot { background: var(--red); }
+  @keyframes pulse { 50% { opacity: 0.35; } }
+  .clock { font-size: 17px; color: var(--ink); font-weight: 500; }
+
+  main { flex: 1; min-height: 0; display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; }
+  .col { display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 28px 30px; }
+  .eyebrow { font-size: 13px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--soft); }
+
+  .coffee { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 10px; min-height: 0; }
+  .coffee h1 { margin: 2px 0 0; font-size: 52px; line-height: 1.04; letter-spacing: -0.02em; font-weight: 700; }
+  .coffee .origin { font-size: 19px; color: var(--muted); }
+  .coffee .notes { font-size: 19px; color: var(--coffee); font-weight: 500; margin-top: 2px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .chip { padding: 8px 14px; border-radius: 999px; background: var(--paper); color: var(--muted); font-size: 15px; font-weight: 500; }
+  .chip b { color: var(--ink); font-weight: 600; }
+
+  .recipe { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 0; overflow: hidden; }
+  .tile { padding: 22px 24px 20px; border-right: 1px solid var(--line); }
+  .tile:nth-child(4) { border-right: 0; }
+  .tile .v { font-size: 38px; font-weight: 650; letter-spacing: -0.02em; margin-top: 6px; line-height: 1.05; }
+  .tile .v small { font-size: 20px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+  .tile .s { font-size: 14px; color: var(--muted); margin-top: 5px; min-height: 18px; }
+  .tile.alert .v { color: var(--red); }
+  .profile { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 16px 24px; border-top: 1px solid var(--line); grid-column: 1 / -1; }
+  .profile .name { font-size: 18px; font-weight: 600; }
+  .profile .eyebrow { flex: none; }
+
+  .panel { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .big { display: flex; align-items: baseline; gap: 10px; }
+  .big .v { font-size: 64px; font-weight: 700; letter-spacing: -0.03em; line-height: 1; }
+  .big .u { font-size: 24px; color: var(--muted); font-weight: 600; }
+  .big .t { margin-left: auto; font-size: 34px; font-weight: 650; color: var(--muted); }
+  .sub { font-size: 16px; color: var(--muted); }
+  .bar { height: 10px; border-radius: 999px; background: var(--paper); overflow: hidden; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--coffee); border-radius: 999px; transition: width 0.2s linear; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat { background: var(--paper); border-radius: 14px; padding: 12px 14px; }
+  .stat .k { font-size: 12px; color: var(--soft); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+  .stat .x { font-size: 24px; font-weight: 650; margin-top: 3px; }
+  .stat .x small { font-size: 14px; color: var(--muted); font-weight: 600; }
+  .chart { flex: 1; min-height: 120px; position: relative; }
+  .chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); }
+  .legend span::before { content: ""; display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: middle; background: currentColor; }
+  .legend .lp { color: var(--blue); } .legend .lf { color: var(--flow); } .legend .lw { color: var(--coffee); }
+  .shotnote { font-size: 15px; line-height: 1.45; color: var(--ink); background: var(--paper); border-radius: 14px; padding: 12px 14px;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; flex: none; }
+  .empty { color: var(--soft); font-size: 17px; margin: auto; text-align: center; }
+
+  footer { display: flex; align-items: center; justify-content: space-between; color: var(--soft); font-size: 14px; }
+  .btns { display: flex; gap: 10px; }
+  button { font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); background: var(--card); border: 1px solid var(--line);
+    border-radius: 999px; padding: 11px 20px; min-height: 44px; cursor: pointer; }
+  button:active { background: var(--paper); }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 1000px), (orientation: portrait) {
+    body { overflow: auto; height: auto; }
+    main { grid-template-columns: 1fr; }
+    .coffee h1 { font-size: 42px; }
+    .chart { min-height: 160px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M7 4c-2 3 2 5 0 8s2 5 0 8"/><path d="M15 4c-2 3 2 5 0 8s2 5 0 8"/></svg>
+    </div>
+    Tom &amp; Claude's Coffee
+  </div>
+  <div class="top-right">
+    <div class="scale" id="scale"><span class="dot"></span><span id="scaleText">Scale</span></div>
+    <div class="pill off" id="pill"><span class="dot"></span><span id="pillText">Connecting</span></div>
+    <div class="clock num" id="clock"></div>
+  </div>
+</header>
+
+<main>
+  <div class="col">
+    <section class="card coffee" aria-label="Loaded coffee">
+      <div class="eyebrow">Loaded</div>
+      <h1 id="coffeeName">No coffee selected</h1>
+      <div class="origin" id="coffeeOrigin"></div>
+      <div class="notes" id="coffeeNotes"></div>
+      <div class="chips" id="chips"></div>
+    </section>
+
+    <section class="card recipe" aria-label="Recipe">
+      <div class="tile"><div class="eyebrow">Grind</div><div class="v num" id="grind">-</div><div class="s" id="grinder"></div></div>
+      <div class="tile"><div class="eyebrow">Dose</div><div class="v num" id="dose">-</div><div class="s">in</div></div>
+      <div class="tile"><div class="eyebrow">Yield</div><div class="v num" id="yield">-</div><div class="s num" id="ratio"></div></div>
+      <div class="tile" id="tempTile"><div class="eyebrow">Brew</div><div class="v num" id="temp">-</div><div class="s num" id="fill"></div></div>
+      <div class="profile"><span class="eyebrow">Profile</span><span class="name" id="profile">-</span></div>
+    </section>
+  </div>
+
+  <div class="col">
+    <section class="card panel" id="lastPanel" aria-label="Last shot">
+      <div class="eyebrow" id="lastTitle">Last shot</div>
+      <div id="lastBody" class="panel" style="gap:14px">
+        <div class="empty">No shots yet</div>
+      </div>
+    </section>
+
+    <section class="card panel" id="livePanel" hidden aria-label="Shot in progress">
+      <div class="eyebrow" id="liveTitle">Brewing</div>
+      <div class="big"><span class="v num" id="liveW">0.0</span><span class="u num" id="liveTarget">/ 32 g</span><span class="t num" id="liveT">0s</span></div>
+      <div class="bar"><i id="liveBar"></i></div>
+      <div class="stats">
+        <div class="stat"><div class="k">Pressure</div><div class="x num" id="liveP">0.0 <small>bar</small></div></div>
+        <div class="stat"><div class="k">Flow</div><div class="x num" id="liveF">0.0 <small>ml/s</small></div></div>
+        <div class="stat"><div class="k">Temp</div><div class="x num" id="liveC">0 <small>°C</small></div></div>
+      </div>
+      <div class="chart" id="liveChart"></div>
+      <div class="legend"><span class="lp">Pressure</span><span class="lf">Flow</span><span class="lw">Weight</span></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <div id="foot">Changes are made through Claude</div>
+  <div class="btns">
+    <button id="sleepBtn" type="button">Sleep</button>
+    <button id="streamBtn" type="button">Open Streamline</button>
+  </div>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+  const params = new URLSearchParams(location.search);
+  const API = params.get("api") || `${location.protocol}//${location.hostname}:8080`;
+  const WS = API.replace(/^http/, "ws");
+  const $ = (id) => document.getElementById(id);
+
+  const S = { wf: null, batchId: null, batch: null, bean: null, machine: null, machineAt: 0,
+    scaleOn: null, weight: null, live: null, last: null, lastId: null };
+
+  // ---------- helpers ----------
+  async function get(path) {
+    const r = await fetch(API + path, { cache: "no-store" });
+    if (!r.ok) throw new Error(path + " " + r.status);
+    return r.json();
+  }
+  function fmt(n, d) { return (n == null || !isFinite(n)) ? "-" : Number(n).toFixed(d); }
+  function trimNum(n) { return (n == null || !isFinite(n)) ? "-" : String(Math.round(n * 10) / 10); }
+  function dateOnly(s) { const m = typeof s === "string" && s.match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  function ddmm(d) { return String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0"); }
+  function daysSince(d) { const t = new Date(); const a = new Date(t.getFullYear(), t.getMonth(), t.getDate()); return Math.round((a - d) / 864e5); }
+  function parseTime(s) { const t = Date.parse(s); return isFinite(t) ? t : null; }
+  function ago(ms) {
+    const m = Math.floor((Date.now() - ms) / 60000);
+    if (m < 1) return "just now"; if (m < 60) return m + " min ago";
+    const h = Math.floor(m / 60); if (h < 24) return h + " h ago";
+    const d = Math.floor(h / 24); return d === 1 ? "yesterday" : d + " days ago";
+  }
+  function firstSentence(s) { if (!s) return ""; const m = String(s).match(/^.*?[.!](\s|$)/); return (m ? m[0] : String(s)).trim().replace(/\.$/, ""); }
+  function setText(id, v) { const el = $(id); if (el.textContent !== v) el.textContent = v; }
+
+  function socket(path, onMsg, onState) {
+    let ws, timer, alive = false;
+    function open() {
+      try { ws = new WebSocket(WS + path); } catch (e) { retry(); return; }
+      ws.onopen = () => { alive = true; onState && onState(true); };
+      ws.onmessage = (ev) => { try { onMsg(JSON.parse(ev.data)); } catch (e) { /* ignore bad frame */ } };
+      ws.onclose = () => { alive = false; onState && onState(false); retry(); };
+      ws.onerror = () => { try { ws.close(); } catch (e) {} };
+    }
+    function retry() { clearTimeout(timer); timer = setTimeout(open, 2000); }
+    open();
+    return { get alive() { return alive; } };
+  }
+
+  // ---------- clock ----------
+  function tick() { const d = new Date(); setText("clock", String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")); }
+  tick(); setInterval(tick, 5000);
+
+  // ---------- workflow / coffee ----------
+  function applyWorkflow(wf) {
+    if (!wf) return;
+    S.wf = wf;
+    const c = wf.context || {};
+    const id = c.beanBatchId || null;
+    if (id !== S.batchId) { S.batchId = id; S.batch = null; S.bean = null; loadBean(id); }
+    renderRecipe();
+    renderCoffee();
+    if (S.live) renderLive();
+  }
+  async function loadBean(batchId) {
+    if (!batchId) { renderCoffee(); return; }
+    try {
+      const batch = await get("/api/v1/bean-batches/" + encodeURIComponent(batchId));
+      if (S.batchId !== batchId) return;
+      S.batch = batch;
+      if (batch && batch.beanId) {
+        const bean = await get("/api/v1/beans/" + encodeURIComponent(batch.beanId));
+        if (S.batchId !== batchId) return;
+        S.bean = bean;
+      }
+    } catch (e) { /* keep what the workflow says */ }
+    renderCoffee();
+  }
+  function renderCoffee() {
+    const c = (S.wf && S.wf.context) || {};
+    const bean = S.bean || {};
+    setText("coffeeName", c.coffeeName || bean.name || "No coffee selected");
+    const origin = [c.coffeeRoaster || bean.roaster, bean.country, bean.processing].filter(Boolean).join("  ·  ");
+    setText("coffeeOrigin", origin);
+    setText("coffeeNotes", firstSentence(bean.notes));
+    const chips = [];
+    const rd = S.batch && dateOnly(S.batch.roastDate);
+    if (rd) { const n = daysSince(rd); chips.push(["Roasted ", ddmm(rd), "  ·  " + n + (n === 1 ? " day" : " days") + " off roast"]); }
+    if (S.batch && isFinite(S.batch.weightRemaining)) chips.push(["", Math.max(0, Math.round(S.batch.weightRemaining)) + " g", " left"]);
+    const box = $("chips"); box.replaceChildren();
+    for (const [a, b, z] of chips) {
+      const el = document.createElement("span"); el.className = "chip";
+      el.append(a); const bold = document.createElement("b"); bold.textContent = b; el.append(bold, z);
+      box.append(el);
+    }
+  }
+  function renderRecipe() {
+    const wf = S.wf || {}; const c = wf.context || {}; const p = wf.profile || {};
+    setText("grind", c.grinderSetting != null && c.grinderSetting !== "" ? String(c.grinderSetting).replace(/^-/, "\u2212") : "-");
+    setText("grinder", c.grinderModel ? String(c.grinderModel).replace(/\b\w/g, (m) => m.toUpperCase()) : "");
+    const dose = Number(c.targetDoseWeight), yld = Number(c.targetYield);
+    $("dose").innerHTML = isFinite(dose) && dose > 0 ? trimNum(dose) + "<small>g</small>" : "-";
+    $("yield").innerHTML = isFinite(yld) && yld > 0 ? trimNum(yld) + "<small>g</small>" : "-";
+    setText("ratio", isFinite(dose) && dose > 0 && isFinite(yld) && yld > 0 ? "1 : " + (yld / dose).toFixed(1) : "");
+    const steps = Array.isArray(p.steps) ? p.steps : [];
+    const brew = steps.length ? Number(steps[steps.length - 1].temperature) : NaN;
+    const fill = steps.length ? Number(steps[0].temperature) : NaN;
+    $("temp").innerHTML = isFinite(brew) ? trimNum(brew) + "<small>°C</small>" : "-";
+    setText("fill", isFinite(fill) && isFinite(brew) && Math.abs(fill - brew) >= 0.5 ? "fill " + trimNum(fill) + "°C" : "");
+    $("tempTile").classList.toggle("alert", isFinite(brew) && brew < 84);
+    setText("profile", p.title || "-");
+  }
+
+  // ---------- machine status ----------
+  const STATE_TEXT = { espresso: "Brewing", steam: "Steaming", hotWater: "Hot water", flush: "Flushing", cleaning: "Cleaning",
+    descaling: "Descaling", sleeping: "Asleep", booting: "Starting", needsWater: "Refill water", error: "Machine error", transportMode: "Transport mode" };
+  function renderStatus() {
+    const m = S.machine; const pill = $("pill");
+    let cls = "off", text = "Not connected";
+    if (m && Date.now() - S.machineAt < 8000) {
+      const st = (m.state && m.state.state) || "idle";
+      const g = Number(m.groupTemperature), tg = Number(m.targetGroupTemperature);
+      if (st === "espresso" || st === "steam" || st === "hotWater" || st === "flush" || st === "cleaning" || st === "descaling") { cls = "busy"; text = STATE_TEXT[st]; }
+      else if (st === "sleeping") { cls = "off"; text = "Asleep"; }
+      else if (st === "needsWater" || m.needsWater) { cls = "warn"; text = "Refill water"; }
+      else if (st === "error") { cls = "error"; text = "Machine error"; }
+      else if (st === "heating" || st === "preheating" || (isFinite(g) && isFinite(tg) && tg - g > 2)) { cls = "heating"; text = "Heating  " + (isFinite(g) ? Math.round(g) + "°" : ""); }
+      else if (st === "idle") { cls = "ready"; text = "Ready  " + (isFinite(g) ? Math.round(g) + "°" : ""); }
+      else { cls = "ready"; text = STATE_TEXT[st] || st; }
+      $("sleepBtn").textContent = st === "sleeping" ? "Wake" : "Sleep";
+    }
+    pill.className = "pill " + cls; setText("pillText", text.trim());
+    const sc = $("scale"); sc.classList.toggle("on", S.scaleOn === true);
+    setText("scaleText", S.scaleOn === true ? "Scale" : S.scaleOn === false ? "No scale" : "Scale");
+  }
+  setInterval(renderStatus, 2000);
+
+  function onMachine(m) {
+    if (!m || !m.state) return;
+    S.machine = m; S.machineAt = Date.now();
+    const st = m.state.state;
+    if (st === "espresso") {
+      if (!S.live) startLive();
+      const t = (Date.now() - S.live.t0) / 1000;
+      S.live.p = Number(m.pressure) || 0; S.live.f = Number(m.flow) || 0; S.live.c = Number(m.mixTemperature) || 0;
+      if (m.state.substate !== "preparingForShot") {
+        if (S.live.pourT0 == null) S.live.pourT0 = Date.now();
+        S.live.pts.push({ t, p: S.live.p, f: S.live.f, w: S.weight == null ? null : S.weight });
+      }
+    } else if (S.live) { endLive(); }
+    scheduleRender();
+  }
+  function onScale(s) {
+    if (s && s.status) { S.scaleOn = s.status === "connected"; return; }
+    if (s && isFinite(s.weight)) { S.weight = Number(s.weight); S.scaleOn = true; }
+  }
+
+  // ---------- live shot ----------
+  function startLive() { S.live = { t0: Date.now(), pourT0: null, pts: [], p: 0, f: 0, c: 0 }; $("lastPanel").hidden = true; $("livePanel").hidden = false; }
+  function endLive() {
+    S.live = null; $("livePanel").hidden = true; $("lastPanel").hidden = false;
+    setTimeout(loadLast, 2500); setTimeout(loadLast, 7000);
+  }
+  let raf = 0;
+  function scheduleRender() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderStatus(); if (S.live) renderLive(); }); }
+  function renderLive() {
+    const L = S.live; const c = (S.wf && S.wf.context) || {};
+    const target = Number(c.targetYield);
+    const w = S.weight == null ? 0 : Math.max(0, S.weight);
+    setText("liveW", w.toFixed(1));
+    setText("liveTarget", isFinite(target) && target > 0 ? "/ " + trimNum(target) + " g" : "g");
+    const t = L.pourT0 ? (Date.now() - L.pourT0) / 1000 : 0;
+    setText("liveT", Math.floor(t) + "s");
+    $("liveBar").style.width = (isFinite(target) && target > 0 ? Math.min(100, (w / target) * 100) : 0) + "%";
+    $("liveP").innerHTML = fmt(L.p, 1) + " <small>bar</small>";
+    $("liveF").innerHTML = fmt(L.f, 1) + " <small>ml/s</small>";
+    $("liveC").innerHTML = fmt(L.c, 0) + " <small>°C</small>";
+    setText("liveTitle", L.pourT0 ? "Brewing" : "Getting ready");
+    drawChart($("liveChart"), L.pts, isFinite(target) ? target : null);
+  }
+
+  // ---------- chart ----------
+  function drawChart(box, pts, target) {
+    const W = Math.max(200, box.clientWidth), H = Math.max(100, box.clientHeight);
+    const pad = { l: 6, r: 6, t: 8, b: 18 };
+    const tMax = Math.max(30, pts.length ? pts[pts.length - 1].t : 0);
+    const wMax = Math.max(target || 0, ...pts.map((p) => p.w || 0), 10) * 1.1;
+    const x = (t) => pad.l + (t / tMax) * (W - pad.l - pad.r);
+    const y = (v, max) => H - pad.b - (Math.max(0, Math.min(v, max)) / max) * (H - pad.t - pad.b);
+    const line = (key, max) => pts.filter((p) => p[key] != null).map((p, i) => (i ? "L" : "M") + x(p.t).toFixed(1) + " " + y(p[key], max).toFixed(1)).join(" ");
+    let grid = "";
+    for (let s = 10; s < tMax; s += 10) grid += `<line x1="${x(s)}" x2="${x(s)}" y1="${pad.t}" y2="${H - pad.b}" stroke="#efe8de" stroke-width="1"/><text x="${x(s)}" y="${H - 4}" font-size="11" fill="#9a9087" text-anchor="middle">${s}s</text>`;
+    box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${grid}
+      <line x1="${pad.l}" x2="${W - pad.r}" y1="${H - pad.b}" y2="${H - pad.b}" stroke="#e6ded2"/>
+      <path d="${line("w", wMax)}" fill="none" stroke="#8a4b2a" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>
+      <path d="${line("p", 12)}" fill="none" stroke="#2c5a86" stroke-width="2.6" stroke-linejoin="round"/>
+      <path d="${line("f", 6)}" fill="none" stroke="#3f8f67" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
+  }
+
+  // ---------- last shot ----------
+  async function loadLast() {
+    try {
+      const meta = await get("/api/v1/shots/latest");
+      if (!meta || !meta.id) return;
+      if (meta.id === S.lastId && S.last) { renderLast(); return; }
+      const shot = await get("/api/v1/shots/" + encodeURIComponent(meta.id));
+      S.lastId = meta.id; S.last = summarise(shot); renderLast();
+    } catch (e) { /* leave as is */ }
+  }
+  function summarise(shot) {
+    const ms = Array.isArray(shot.measurements) ? shot.measurements : [];
+    let start = ms.findIndex((m) => m && m.machine && m.machine.state && m.machine.state.substate !== "preparingForShot");
+    if (start < 0) start = 0;
+    const t0 = ms[start] ? parseTime(ms[start].machine.timestamp) : null;
+    const pts = [];
+    for (let i = start; i < ms.length; i++) {
+      const m = ms[i]; const t = parseTime(m.machine && m.machine.timestamp);
+      if (t0 == null || t == null) continue;
+      pts.push({ t: (t - t0) / 1000, p: Number(m.machine.pressure) || 0, f: Number(m.machine.flow) || 0, w: m.scale && isFinite(m.scale.weight) ? Number(m.scale.weight) : null });
+    }
+    const wf = shot.workflow || {}; const c = wf.context || {}; const a = shot.annotations || {};
+    return { at: parseTime(shot.timestamp), coffee: c.coffeeName || "", profile: (wf.profile && wf.profile.title) || "", grind: c.grinderSetting,
+      dose: a.actualDoseWeight != null ? a.actualDoseWeight : c.targetDoseWeight, yld: a.actualYield, target: c.targetYield,
+      dur: pts.length ? pts[pts.length - 1].t : null, rating: a.enjoyment, notes: a.espressoNotes || "", pts };
+  }
+  function renderLast() {
+    const L = S.last; if (!L) return;
+    setText("lastTitle", "Last shot" + (L.at ? "  ·  " + ago(L.at) : ""));
+    const body = $("lastBody"); body.replaceChildren();
+    const big = document.createElement("div"); big.className = "big";
+    big.innerHTML = `<span class="v num"></span><span class="u">g</span><span class="t num"></span>`;
+    big.children[0].textContent = L.yld != null ? Number(L.yld).toFixed(1) : "-";
+    big.children[2].textContent = L.dur != null ? Math.round(L.dur) + "s" : "";
+    const sub = document.createElement("div"); sub.className = "sub";
+    sub.textContent = [L.coffee, L.dose != null ? trimNum(Number(L.dose)) + " g in" : "", L.grind != null && L.grind !== "" ? "grind " + String(L.grind).replace(/^-/, "\u2212") : "", L.profile].filter(Boolean).join("  ·  ");
+    const chart = document.createElement("div"); chart.className = "chart";
+    const legend = document.createElement("div"); legend.className = "legend";
+    legend.innerHTML = '<span class="lp">Pressure</span><span class="lf">Flow</span><span class="lw">Weight</span>';
+    body.append(big, sub, chart, legend);
+    const note = (L.notes || "").replace(/^[^.]{0,140}?\([^)]*\)\.?\s*/, "").replace(/^With [^:]{0,60}:\s*/, "").trim();
+    if (note || L.rating) {
+      const n = document.createElement("div"); n.className = "shotnote";
+      n.textContent = (L.rating ? L.rating + "/10  " : "") + note.charAt(0).toUpperCase() + note.slice(1);
+      body.append(n);
+    }
+    drawChart(chart, L.pts, L.target);
+  }
+  setInterval(() => { if (S.last && !S.live) setText("lastTitle", "Last shot" + (S.last.at ? "  ·  " + ago(S.last.at) : "")); }, 30000);
+
+  // ---------- buttons ----------
+  $("sleepBtn").addEventListener("click", async () => {
+    const st = S.machine && S.machine.state && S.machine.state.state;
+    const next = st === "sleeping" ? "idle" : "sleeping";
+    try { await fetch(API + "/api/v1/machine/state/" + next, { method: "PUT" }); } catch (e) {}
+  });
+  $("streamBtn").addEventListener("click", () => {
+    if (window.decentApp && typeof window.decentApp.switchSkin === "function") window.decentApp.switchSkin("streamline.js");
+    else setText("foot", "Switching skins works on the tablet");
+  });
+
+  // ---------- start ----------
+  socket("/ws/v1/app/events", (f) => {
+    if (f && (f.event === "workflow.snapshot" || f.event === "workflow.updated") && f.data && f.data.workflow) applyWorkflow(f.data.workflow);
+  });
+  socket("/ws/v1/machine/snapshot", onMachine);
+  socket("/ws/v1/scale/snapshot", onScale);
+  async function poll() {
+    try { applyWorkflow(await get("/api/v1/workflow")); } catch (e) {}
+    if (S.batchId && !S.batch) loadBean(S.batchId);
+  }
+  poll(); loadLast();
+  setInterval(poll, 30000);
+  setInterval(() => { if (!S.live) loadLast(); }, 60000);
+  get("/api/v1/scale/info").then(() => { if (S.scaleOn == null) S.scaleOn = true; renderStatus(); }).catch(() => { if (S.scaleOn == null) S.scaleOn = false; renderStatus(); });
+  window.addEventListener("resize", () => { if (S.live) renderLive(); else renderLast(); });
+})();
+</script>
+</body>
+</html>
