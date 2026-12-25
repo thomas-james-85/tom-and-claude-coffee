@@ -420,6 +420,12 @@
     try { await fetch(API + "/api/v1/machine/state/idle", { method: "PUT" }); } catch (e) {}
   });
   setInterval(syncSleep, 1000);
+  // a touch on the screen counts as someone being here, so it resets the auto-sleep timer (as Streamline does)
+  let lastBeat = 0;
+  document.addEventListener("pointerdown", () => {
+    if (Date.now() - lastBeat < 30000) return; lastBeat = Date.now();
+    fetch(API + "/api/v1/machine/heartbeat", { method: "POST" }).catch(() => {});
+  }, { capture: true, passive: true });
   // keep the tablet screen on (the override lasts as long as this socket is open)
   socket("/ws/v1/display", () => {}, (up) => { if (up) fetch(API + "/api/v1/display/wakelock", { method: "POST" }).catch(() => {}); });
 
