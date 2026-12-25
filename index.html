@@ -28,9 +28,21 @@
   .num { font-variant-numeric: tabular-nums; }
 
   header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  .brand { display: flex; align-items: center; gap: 12px; font-size: 17px; font-weight: 600; letter-spacing: 0.01em; }
-  .brand .mark { width: 30px; height: 30px; border-radius: 50%; background: var(--coffee); display: grid; place-items: center; }
-  .brand .mark svg { width: 16px; height: 16px; }
+  .brand { display: flex; align-items: center; gap: 18px; }
+  .brand .logo { width: 78px; height: 78px; border-radius: 50%; object-fit: cover; background: var(--paper); box-shadow: 0 0 0 1px var(--line); }
+  .brand .logo.fallback { background: var(--coffee); }
+  .brand .name { font-family: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Noto Serif", serif;
+    font-size: 40px; line-height: 1; font-weight: 600; letter-spacing: -0.01em; color: var(--ink); }
+  .brand .name em { font-style: italic; color: var(--coffee); font-weight: 500; }
+  .brand .tag { margin-top: 7px; font-size: 12.5px; font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase; color: var(--soft); }
+  .water { display: flex; align-items: center; gap: 9px; padding: 7px 15px 7px 11px; border-radius: 999px; background: var(--card);
+    border: 1px solid var(--line); color: var(--ink); font-weight: 600; font-size: 15px; }
+  .water .tank { position: relative; width: 14px; height: 22px; border: 2px solid var(--blue); border-radius: 3px 3px 5px 5px; overflow: hidden; }
+  .water .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: var(--blue); opacity: 0.75; transition: height .6s ease; }
+  .water .sub { color: var(--muted); font-weight: 500; }
+  .water.low .tank { border-color: var(--amber); } .water.low .fill { background: var(--amber); }
+  .water.empty .tank { border-color: var(--red); } .water.empty .fill { background: var(--red); }
+  .water.empty .sub { color: var(--red); }
   .top-right { display: flex; align-items: center; gap: 18px; color: var(--muted); font-size: 15px; }
   .scale { display: flex; align-items: center; gap: 6px; }
   .scale .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--soft); }
@@ -110,12 +122,14 @@
 <body>
 <header>
   <div class="brand">
-    <div class="mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M7 4c-2 3 2 5 0 8s2 5 0 8"/><path d="M15 4c-2 3 2 5 0 8s2 5 0 8"/></svg>
+    <img class="logo" id="logo" src="logo.png" alt="" onerror="this.classList.add('fallback'); this.removeAttribute('src');">
+    <div>
+      <div class="name">Tom <em>&amp;</em> Claude's Coffee</div>
+      <div class="tag">Espresso bar · Est. 2026</div>
     </div>
-    Tom &amp; Claude's Coffee
   </div>
   <div class="top-right">
+    <div class="water" id="water" hidden><span class="tank"><span class="fill" id="waterFill"></span></span><span class="num" id="waterText">-</span><span class="sub" id="waterSub"></span></div>
     <div class="scale" id="scale"><span class="dot"></span><span id="scaleText">Scale</span></div>
     <div class="pill off" id="pill"><span class="dot"></span><span id="pillText">Connecting</span></div>
     <div class="clock num" id="clock"></div>
@@ -326,6 +340,22 @@
     if (s && isFinite(s.weight)) { S.weight = Number(s.weight); S.scaleOn = true; }
   }
 
+  // ---------- water tank ----------
+  // mm to ml table from the Decent TCL skin (as used by Streamline), so the numbers match
+  const MM_TO_ML = [0,16,43,70,97,124,151,179,206,233,261,288,316,343,371,398,426,453,481,509,537,564,592,620,648,676,704,732,760,788,816,844,872,900,929,957,985,1013,1042,1070,1104,1138,1172,1207,1242,1277,1312,1347,1382,1417,1453,1488,1523,1559,1594,1630,1665,1701,1736,1772,1808,1843,1879,1915,1951,1986,2022,2058];
+  const TANK_ML = 2058;
+  const mmToMl = (mm) => { const i = Math.max(0, Math.floor(mm)); return i >= MM_TO_ML.length ? TANK_ML : MM_TO_ML[i]; };
+  function onWater(w) {
+    if (!w || !isFinite(w.currentLevel)) return;
+    const ml = mmToMl(w.currentLevel), refill = isFinite(w.refillLevel) ? Number(w.refillLevel) : 5;
+    const el = $("water"); el.hidden = false;
+    $("waterFill").style.height = Math.max(4, Math.min(100, ml / TANK_ML * 100)) + "%";
+    setText("waterText", ml >= 1000 ? (ml / 1000).toFixed(1) + " L" : ml + " ml");
+    const empty = w.currentLevel <= refill, low = !empty && w.currentLevel <= refill + 10;
+    el.className = "water" + (empty ? " empty" : low ? " low" : "");
+    setText("waterSub", empty ? "Refill" : low ? "Low" : "water");
+  }
+
   // ---------- live shot ----------
   function startLive() { S.live = { t0: Date.now(), pourT0: null, pts: [], p: 0, f: 0, c: 0 }; $("lastPanel").hidden = true; $("livePanel").hidden = false; }
   function endLive() {
@@ -435,6 +465,9 @@
   });
   socket("/ws/v1/machine/snapshot", onMachine);
   socket("/ws/v1/scale/snapshot", onScale);
+  socket("/ws/v1/machine/waterLevels", onWater);
+  get("/api/v1/machine/waterLevels").then(onWater).catch(() => {});
+  setInterval(() => get("/api/v1/machine/waterLevels").then(onWater).catch(() => {}), 60000);
   async function poll() {
     try { applyWorkflow(await get("/api/v1/workflow")); } catch (e) {}
     if (S.batchId && !S.batch) loadBean(S.batchId);
