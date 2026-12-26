@@ -302,7 +302,7 @@
     <div class="mlist">
       <div class="mrow">
         <div class="mt">Group head: Spring Clean</div>
-        <div class="md">Weber Spring Clean tool on the group. One run with detergent, then one with water. Your coffee recipe comes back by itself afterwards.</div>
+        <div class="md">Weber Spring Clean tool on the group. One run cleans and rinses itself. Your coffee recipe comes back by itself afterwards.</div>
         <div class="ms"><span class="mdot" id="mSpringDot"></span><span id="mSpringText">Checking</span></div>
         <button class="mgo" id="cleanBtn" type="button">Spring Clean</button>
       </div>
@@ -710,7 +710,7 @@
       const rec = await get("/api/v1/profiles/" + encodeURIComponent(CLEAN_ID));
       await putWorkflow({ profile: rec.profile || rec, context: { targetDoseWeight: 0, targetYield: 0, beanBatchId: null, coffeeName: null, coffeeRoaster: null, grinderSetting: null } });
       if (st === "sleeping") fetch(API + "/api/v1/machine/state/idle", { method: "PUT" }).catch(() => {});
-      cleanRuns = 0; toast("Spring Clean loaded \u00b7 fit it (with detergent) and press start");
+      cleanRuns = 0; toast("Spring Clean loaded \u00b7 fit it and press start");
     } catch (e) { toast("Could not load Spring Clean"); }
   }
   async function endClean(silent) {
@@ -725,7 +725,6 @@
   $("cleanBtn").addEventListener("click", () => (isCleaning() ? endClean(false) : startClean()));
   setInterval(renderCleanBtn, 1000);
   // put the recipe back automatically once a cleaning run has finished
-  // Weber's method is two runs (detergent, then water), so it waits for the second before restoring
   let wasEspresso = false, cleanRuns = 0;
   setInterval(() => {
     const st = S.machine && S.machine.state && S.machine.state.state;
@@ -733,10 +732,9 @@
     else if (wasEspresso && (st === "idle" || st === "sleeping")) {
       wasEspresso = false;
       if (!isCleaning()) { cleanRuns = 0; return; }
-      cleanRuns++;
-      if (cleanRuns === 1) markDone("spring");
-      if (cleanRuns === 1) toast("Run 1 done \u00b7 rinse the Spring Clean and press start again with water only");
-      else { markDone("spring"); setTimeout(() => { if (isCleaning()) { cleanRuns = 0; endClean(true); } }, 4000); }
+      // the programme rinses itself in its later steps, so one run is the whole clean
+      cleanRuns = 0; markDone("spring");
+      setTimeout(() => { if (isCleaning()) endClean(true); }, 4000);
     }
   }, 1000);
 
