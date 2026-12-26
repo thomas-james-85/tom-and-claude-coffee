@@ -337,8 +337,8 @@
       else if (st === "sleeping") { cls = "off"; text = "Asleep"; }
       else if (st === "needsWater" || m.needsWater) { cls = "warn"; text = "Refill water"; }
       else if (st === "error") { cls = "error"; text = "Machine error"; }
-      else if (st === "heating" || st === "preheating" || (isFinite(g) && isFinite(tg) && tg - g > 2)) { cls = "heating"; text = "Heating  " + (isFinite(g) ? Math.round(g) + "°" : ""); }
-      else if (st === "idle") { cls = "ready"; text = "Ready  " + (isFinite(g) ? Math.round(g) + "°" : ""); }
+      else if (st === "heating" || st === "preheating" || (isFinite(g) && isFinite(tg) && tg - g > 2)) { cls = "heating"; text = "Heating  " + (isFinite(g) ? g.toFixed(1) + "°" : "") + (isFinite(tg) ? "  →  " + tg.toFixed(0) + "°" : ""); }
+      else if (st === "idle") { cls = "ready"; text = "Ready  " + (isFinite(g) ? g.toFixed(1) + "°" : "") + (isFinite(tg) ? "  /  " + tg.toFixed(0) + "°" : ""); }
       else { cls = "ready"; text = STATE_TEXT[st] || st; }
       $("sleepBtn").textContent = st === "sleeping" ? "Wake" : "Sleep";
     }
