@@ -249,6 +249,7 @@
 <footer>
   <div id="foot">Changes are made through Claude</div>
   <div class="btns">
+    <button id="cleanBtn" type="button">Spring Clean</button>
     <button id="sleepBtn" type="button">Sleep</button>
     <button id="streamBtn" type="button">Open Streamline</button>
   </div>
@@ -640,6 +641,55 @@
   }
   $("infoBtn").addEventListener("click", (e) => { e.stopPropagation(); openInfo(); });
   $("infoClose").addEventListener("click", () => $("info").classList.remove("on"));
+
+  // ---------- Spring Clean ----------
+  // Saves the coffee recipe, loads the cleaning profile, then puts the recipe back after the clean finishes.
+  const CLEAN_ID = "profile:a7a0f0c6bcd287123b00";
+  const isCleaning = () => /^cleaning\//i.test((S.wf && S.wf.profile && S.wf.profile.title) || "");
+  async function putWorkflow(body) {
+    const r = await fetch(API + "/api/v1/workflow", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(r.status);
+    applyWorkflow(await get("/api/v1/workflow"));
+  }
+  async function startClean() {
+    const st = S.machine && S.machine.state && S.machine.state.state;
+    if (st && !["idle", "sleeping"].includes(st)) { toast("Wait until the machine is free"); return; }
+    try {
+      if (!isCleaning()) {
+        const wf = await get("/api/v1/workflow");
+        await fetch(API + "/api/v1/store/tom-and-claude-coffee/beforeClean", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile: wf.profile, context: wf.context, savedAt: new Date().toISOString() }) });
+      }
+      const rec = await get("/api/v1/profiles/" + encodeURIComponent(CLEAN_ID));
+      await putWorkflow({ profile: rec.profile || rec, context: { targetDoseWeight: 0, targetYield: 0, beanBatchId: null, coffeeName: null, coffeeRoaster: null, grinderSetting: null } });
+      if (st === "sleeping") fetch(API + "/api/v1/machine/state/idle", { method: "PUT" }).catch(() => {});
+      cleanRuns = 0; toast("Spring Clean loaded \u00b7 fit it (with detergent) and press start");
+    } catch (e) { toast("Could not load Spring Clean"); }
+  }
+  async function endClean(silent) {
+    try {
+      const saved = await get("/api/v1/store/tom-and-claude-coffee/beforeClean");
+      if (!saved || !saved.profile) { if (!silent) toast("Nothing to restore"); return; }
+      await putWorkflow({ profile: saved.profile, context: saved.context || {} });
+      toast((saved.context && saved.context.coffeeName ? saved.context.coffeeName : "Your recipe") + " loaded back");
+    } catch (e) { if (!silent) toast("Could not restore your recipe"); }
+  }
+  function renderCleanBtn() { setText("cleanBtn", isCleaning() ? "Back to coffee" : "Spring Clean"); }
+  $("cleanBtn").addEventListener("click", () => (isCleaning() ? endClean(false) : startClean()));
+  setInterval(renderCleanBtn, 1000);
+  // put the recipe back automatically once a cleaning run has finished
+  // Weber's method is two runs (detergent, then water), so it waits for the second before restoring
+  let wasEspresso = false, cleanRuns = 0;
+  setInterval(() => {
+    const st = S.machine && S.machine.state && S.machine.state.state;
+    if (st === "espresso") wasEspresso = true;
+    else if (wasEspresso && (st === "idle" || st === "sleeping")) {
+      wasEspresso = false;
+      if (!isCleaning()) { cleanRuns = 0; return; }
+      cleanRuns++;
+      if (cleanRuns === 1) toast("Run 1 done \u00b7 rinse the Spring Clean and press start again with water only");
+      else setTimeout(() => { if (isCleaning()) { cleanRuns = 0; endClean(true); } }, 4000);
+    }
+  }, 1000);
 
   // ---------- live shot ----------
   function startLive() { S.live = { t0: Date.now(), pourT0: null, pts: [], p: 0, f: 0, c: 0 }; $("lastPanel").hidden = true; $("livePanel").hidden = false; }
