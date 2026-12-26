@@ -145,10 +145,11 @@
   .sleep .shint { margin-top: 34px; font-size: 13px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(243,233,220,0.4); }
 
   /* ---------- coffee switcher ---------- */
-  .coffee { position: relative; cursor: pointer; }
-  .switch { position: absolute; top: 22px; right: 22px; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line);
+  .coffee { position: relative; }
+  .cardbtns { position: absolute; top: 22px; right: 22px; display: flex; gap: 8px; }
+  .switch { padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line);
     background: var(--paper); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
-  .picker { position: fixed; inset: 0; z-index: 40; background: rgba(245,241,234,0.97); display: flex; flex-direction: column;
+  .picker { position: fixed; inset: 0; z-index: 40; background: var(--paper); display: flex; flex-direction: column;
     padding: 26px 30px; opacity: 0; pointer-events: none; transition: opacity .25s ease; }
   .picker.on { opacity: 1; pointer-events: auto; }
   .picker .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
@@ -174,6 +175,13 @@
   .toast { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 45; background: var(--ink); color: #fff;
     padding: 12px 22px; border-radius: 999px; font-size: 16px; font-weight: 600; opacity: 0; transition: opacity .3s ease; pointer-events: none; }
   .toast.on { opacity: 1; }
+  .info .body { overflow-y: auto; flex: 1; max-width: 1100px; }
+  .info .lead { font-size: 22px; color: var(--coffee); font-weight: 600; margin: 4px 0 10px; }
+  .info .sub { font-size: 17px; color: var(--muted); margin-bottom: 14px; }
+  .info .desc { font-size: 18px; line-height: 1.5; color: var(--ink); margin: 6px 0 20px; max-width: 52em; }
+  .info .grid2 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px 28px; padding-top: 18px; border-top: 1px solid var(--line); }
+  .info .grid2 .k { font-size: 12px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--soft); }
+  .info .grid2 .v { font-size: 17px; margin-top: 4px; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -197,7 +205,7 @@
   <div class="col">
     <section class="card coffee" aria-label="Loaded coffee">
       <div class="eyebrow">Loaded</div>
-      <button class="switch" id="switchBtn" type="button">Switch coffee</button>
+      <div class="cardbtns"><button class="switch" id="infoBtn" type="button">More info</button><button class="switch" id="switchBtn" type="button">Switch coffee</button></div>
       <h1 id="coffeeName">No coffee selected</h1>
       <div class="origin" id="coffeeOrigin"></div>
       <div class="notes" id="coffeeNotes"></div>
@@ -249,6 +257,15 @@
 <div class="picker" id="picker" aria-label="Choose a coffee">
   <div class="head"><h2>Choose a coffee</h2><button class="close" id="pickClose" type="button">Close</button></div>
   <div class="scroll" id="pickList"><div class="msg">Loading your coffees</div></div>
+</div>
+<div class="picker info" id="info" aria-label="About this coffee">
+  <div class="head"><h2 id="infoName">About this coffee</h2><button class="close" id="infoClose" type="button">Close</button></div>
+  <div class="body">
+    <div class="sub" id="infoSub"></div>
+    <div class="lead" id="infoNotes"></div>
+    <div class="desc" id="infoAbout"></div>
+    <div class="grid2" id="infoFacts"></div>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 <div class="sleep" id="sleep" aria-label="Machine asleep. Tap to wake.">
@@ -595,8 +612,34 @@
     } catch (e) { toast("Could not load that coffee"); }
   }
   $("switchBtn").addEventListener("click", (e) => { e.stopPropagation(); openPicker(); });
-  document.querySelector(".card.coffee").addEventListener("click", openPicker);
   $("pickClose").addEventListener("click", () => $("picker").classList.remove("on"));
+
+  // ---------- more info ----------
+  function openInfo() {
+    const c = (S.wf && S.wf.context) || {}, bean = S.bean || {};
+    setText("infoName", c.coffeeName || bean.name || "About this coffee");
+    setText("infoSub", [c.coffeeRoaster || bean.roaster, bean.country, bean.processing].filter(Boolean).join("  \u00b7  "));
+    const lines = String(bean.notes || "").split(/\n+/).map(x => x.trim()).filter(Boolean);
+    setText("infoNotes", (lines[0] || "").replace(/\.$/, ""));
+    let about = ""; const facts = [];
+    const rd = S.batch && dateOnly(S.batch.roastDate);
+    if (rd) { const n = daysSince(rd); facts.push(["Roasted", ddmm(rd) + "/" + rd.getFullYear() + "  \u00b7  " + n + (n === 1 ? " day" : " days") + " ago"]); }
+    if (S.batch && isFinite(S.batch.weightRemaining)) facts.push(["In the bag", Math.max(0, Math.round(S.batch.weightRemaining)) + " g left"]);
+    for (const ln of lines.slice(1)) {
+      const m = ln.match(/^([A-Za-z][A-Za-z &/]{1,24}):\s*(.+)$/);
+      if (!m) continue;
+      if (/^about$/i.test(m[1])) about = m[2]; else facts.push([m[1], m[2]]);
+    }
+    setText("infoAbout", about);
+    const g = $("infoFacts"); g.replaceChildren();
+    for (const [k, v] of facts) {
+      const d = document.createElement("div"); const a = document.createElement("div"); a.className = "k"; a.textContent = k;
+      const b = document.createElement("div"); b.className = "v"; b.textContent = v; d.append(a, b); g.append(d);
+    }
+    $("info").classList.add("on");
+  }
+  $("infoBtn").addEventListener("click", (e) => { e.stopPropagation(); openInfo(); });
+  $("infoClose").addEventListener("click", () => $("info").classList.remove("on"));
 
   // ---------- live shot ----------
   function startLive() { S.live = { t0: Date.now(), pourT0: null, pts: [], p: 0, f: 0, c: 0 }; $("lastPanel").hidden = true; $("livePanel").hidden = false; }
