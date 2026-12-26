@@ -44,7 +44,9 @@
   .water.empty .tank { border-color: var(--red); } .water.empty .fill { background: var(--red); }
   .water.empty .sub { color: var(--red); }
   .top-right { display: flex; align-items: center; gap: 18px; color: var(--muted); font-size: 15px; }
-  .scale { display: flex; align-items: center; gap: 6px; }
+  .scale { display: flex; align-items: center; gap: 8px; padding: 7px 15px 7px 12px; border-radius: 999px; background: var(--card);
+    border: 1px solid var(--line); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .scale .unit { color: var(--muted); font-weight: 500; }
   .scale .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--soft); }
   .scale.on .dot { background: var(--green); }
   .pill { display: inline-flex; align-items: center; gap: 9px; padding: 8px 15px 8px 13px; border-radius: 999px;
@@ -148,7 +150,7 @@
   </div>
   <div class="top-right">
     <div class="water" id="water" hidden><span class="tank"><span class="fill" id="waterFill"></span></span><span class="num" id="waterText">-</span><span class="sub" id="waterSub"></span></div>
-    <div class="scale" id="scale"><span class="dot"></span><span id="scaleText">Scale</span></div>
+    <div class="scale" id="scale"><span class="dot"></span><span id="scaleText">Scale</span><span class="unit" id="scaleUnit"></span></div>
     <div class="pill off" id="pill"><span class="dot"></span><span id="pillText">Connecting</span></div>
     <div class="clock num" id="clock"></div>
   </div>
@@ -344,7 +346,7 @@
     }
     pill.className = "pill " + cls; setText("pillText", text.trim());
     const sc = $("scale"); sc.classList.toggle("on", S.scaleOn === true);
-    setText("scaleText", S.scaleOn === true ? "Scale" : S.scaleOn === false ? "No scale" : "Scale");
+    renderWeight();
   }
   setInterval(renderStatus, 2000);
 
@@ -365,7 +367,14 @@
   }
   function onScale(s) {
     if (s && s.status) { S.scaleOn = s.status === "connected"; return; }
-    if (s && isFinite(s.weight)) { S.weight = Number(s.weight); S.scaleOn = true; }
+    if (s && isFinite(s.weight)) { S.weight = Number(s.weight); S.scaleOn = true; S.weightAt = Date.now(); }
+    if (Date.now() - (S.weightDrawn || 0) > 150) { S.weightDrawn = Date.now(); renderWeight(); }
+  }
+  function renderWeight() {
+    const live = S.scaleOn === true && isFinite(S.weight) && Date.now() - (S.weightAt || 0) < 5000;
+    $("scale").classList.toggle("on", S.scaleOn === true);
+    if (live) { const w = Math.abs(S.weight) < 0.05 ? 0 : S.weight; setText("scaleText", w.toFixed(1)); setText("scaleUnit", "g"); }
+    else { setText("scaleText", S.scaleOn === false ? "No scale" : "Scale"); setText("scaleUnit", ""); }
   }
 
   // ---------- water tank ----------
