@@ -734,6 +734,7 @@
       wasEspresso = false;
       if (!isCleaning()) { cleanRuns = 0; return; }
       cleanRuns++;
+      if (cleanRuns === 1) markDone("spring");
       if (cleanRuns === 1) toast("Run 1 done \u00b7 rinse the Spring Clean and press start again with water only");
       else { markDone("spring"); setTimeout(() => { if (isCleaning()) { cleanRuns = 0; endClean(true); } }, 4000); }
     }
