@@ -137,6 +137,37 @@
     font-size: 16px; color: rgba(243,233,220,0.85); }
   .sleep .sinfo span:empty { display: none; }
   .sleep .shint { margin-top: 34px; font-size: 13px; font-weight: 600; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(243,233,220,0.4); }
+
+  /* ---------- coffee switcher ---------- */
+  .coffee { position: relative; cursor: pointer; }
+  .switch { position: absolute; top: 22px; right: 22px; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line);
+    background: var(--paper); color: var(--ink); font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .picker { position: fixed; inset: 0; z-index: 40; background: rgba(245,241,234,0.97); display: flex; flex-direction: column;
+    padding: 26px 30px; opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+  .picker.on { opacity: 1; pointer-events: auto; }
+  .picker .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; }
+  .picker h2 { margin: 0; font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, "Noto Serif", serif; font-size: 34px; font-weight: 600; }
+  .picker .close { padding: 10px 20px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; }
+  .picker .scroll { overflow-y: auto; flex: 1; padding-bottom: 20px; }
+  .picker .sec { font-size: 12.5px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--soft); margin: 6px 2px 10px; }
+  .picker .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 22px; }
+  .bean { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; cursor: pointer; text-align: left;
+    font: inherit; color: inherit; display: flex; flex-direction: column; gap: 6px; transition: transform .1s ease, box-shadow .2s ease; }
+  .bean:active { transform: scale(0.98); }
+  .bean.current { border-color: var(--coffee); box-shadow: 0 0 0 2px var(--coffee) inset; }
+  .bean .bn { font-size: 21px; font-weight: 700; line-height: 1.15; }
+  .bean .br { font-size: 14px; color: var(--muted); }
+  .bean .row { display: flex; align-items: baseline; gap: 14px; margin-top: 8px; }
+  .bean .g { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .bean .gl { font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--soft); }
+  .bean .meta { font-size: 14px; color: var(--muted); }
+  .bean .note { font-size: 13.5px; color: var(--coffee); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .bean .tag { align-self: flex-start; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--coffee); }
+  .earlier .bean { padding: 14px 16px; } .earlier .bean .bn { font-size: 17px; } .earlier .bean .g { font-size: 22px; }
+  .picker .msg { color: var(--muted); font-size: 17px; padding: 30px 4px; }
+  .toast { position: fixed; left: 50%; bottom: 74px; transform: translateX(-50%); z-index: 45; background: var(--ink); color: #fff;
+    padding: 12px 22px; border-radius: 999px; font-size: 16px; font-weight: 600; opacity: 0; transition: opacity .3s ease; pointer-events: none; }
+  .toast.on { opacity: 1; }
 </style>
 </head>
 <body>
@@ -160,6 +191,7 @@
   <div class="col">
     <section class="card coffee" aria-label="Loaded coffee">
       <div class="eyebrow">Loaded</div>
+      <button class="switch" id="switchBtn" type="button">Switch coffee</button>
       <h1 id="coffeeName">No coffee selected</h1>
       <div class="origin" id="coffeeOrigin"></div>
       <div class="notes" id="coffeeNotes"></div>
@@ -206,6 +238,11 @@
   </div>
 </footer>
 
+<div class="picker" id="picker" aria-label="Choose a coffee">
+  <div class="head"><h2>Choose a coffee</h2><button class="close" id="pickClose" type="button">Close</button></div>
+  <div class="scroll" id="pickList"><div class="msg">Loading your coffees</div></div>
+</div>
+<div class="toast" id="toast"></div>
 <div class="sleep" id="sleep" aria-label="Machine asleep. Tap to wake.">
   <div class="inner" id="sleepInner">
     <img class="slogo" src="logo.png" alt="" onerror="this.style.display='none'">
@@ -437,6 +474,86 @@
   }, { capture: true, passive: true });
   // keep the tablet screen on (the override lasts as long as this socket is open)
   socket("/ws/v1/display", () => {}, (up) => { if (up) fetch(API + "/api/v1/display/wakelock", { method: "POST" }).catch(() => {}); });
+
+  // ---------- coffee switcher ----------
+  // Each coffee loads the recipe from its most recent shot: profile, dose, yield and grind.
+  const fmtGrind = (v, model) => {
+    if (v == null || v === "") return "-";
+    let n = parseFloat(v); if (!isFinite(n)) return String(v);
+    if (/eg.?1/i.test(model || "") && n > 5) n = n - 10;   // EG-1 past zero: 9.6 is -0.4
+    return (n < 0 ? "\u2212" : "") + Math.abs(n).toFixed(1);
+  };
+  const plainGrind = (v, model) => fmtGrind(v, model).replace("\u2212", "-");
+  const ddmmyyyy = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear(); };
+  let pickData = [];
+  function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove("on"), 2600); }
+  async function openPicker() {
+    $("picker").classList.add("on");
+    const list = $("pickList"); list.innerHTML = '<div class="msg">Loading your coffees</div>';
+    try {
+      const beansRes = await get("/api/v1/beans"); const beans = (beansRes.items || beansRes || []).filter(b => !b.archived);
+      const rows = await Promise.all(beans.map(async (b) => {
+        const [bt, sh] = await Promise.all([get("/api/v1/beans/" + b.id + "/batches").catch(() => []), get("/api/v1/shots?limit=1&beanId=" + encodeURIComponent(b.id)).catch(() => [])]);
+        const batches = (bt.items || bt || []).filter(x => !x.archived);
+        const batch = batches.sort((a, c) => String(c.roastDate || c.createdAt).localeCompare(String(a.roastDate || a.createdAt)))[0] || null;
+        const shot = (sh.items || sh || [])[0] || null;
+        return { bean: b, batch, shot };
+      }));
+      pickData = rows.filter(r => r.shot && r.shot.workflow && r.shot.workflow.profile)
+        .sort((a, c) => String(c.shot.timestamp).localeCompare(String(a.shot.timestamp)));
+      renderPicker();
+    } catch (e) { list.innerHTML = '<div class="msg">Could not load your coffees. Try again in a moment.</div>'; }
+  }
+  function beanCard(r, i) {
+    const c = r.shot.workflow.context || {}, p = r.shot.workflow.profile || {};
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "bean";
+    if (S.batchId && r.batch && r.batch.id === S.batchId) btn.classList.add("current");
+    const add = (cls, txt) => { if (!txt) return; const d = document.createElement("div"); d.className = cls; d.textContent = txt; btn.appendChild(d); return d; };
+    if (btn.classList.contains("current")) add("tag", "Loaded now");
+    add("bn", r.bean.name); add("br", r.bean.roaster || "");
+    const row = document.createElement("div"); row.className = "row";
+    const g = document.createElement("div"); g.className = "g"; g.textContent = fmtGrind(c.grinderSetting, c.grinderModel);
+    const gl = document.createElement("div"); gl.className = "gl"; gl.textContent = "last grind";
+    row.append(g, gl); btn.appendChild(row);
+    add("meta", [p.title, (c.targetDoseWeight ? c.targetDoseWeight + " g in" : ""), (c.targetYield ? c.targetYield + " g out" : "")].filter(Boolean).join(" \u00b7 "));
+    const left = r.batch && isFinite(r.batch.weightRemaining) ? Math.round(r.batch.weightRemaining) + " g left" : "";
+    const roast = r.batch && r.batch.roastDate ? "roasted " + ddmmyyyy(r.batch.roastDate).slice(0, 5) : "";
+    add("meta", ["last shot " + ddmmyyyy(r.shot.timestamp), roast, left].filter(Boolean).join(" \u00b7 "));
+    const note = r.shot.annotations && r.shot.annotations.espressoNotes; add("note", note || "");
+    btn.addEventListener("click", () => loadCoffee(i));
+    return btn;
+  }
+  function renderPicker() {
+    const list = $("pickList"); list.innerHTML = "";
+    if (!pickData.length) { list.innerHTML = '<div class="msg">No coffees with a shot yet.</div>'; return; }
+    const shelf = [], earlier = [];
+    pickData.forEach((r, i) => { const has = r.batch && isFinite(r.batch.weightRemaining) && r.batch.weightRemaining > 0; (has ? shelf : earlier).push([r, i]); });
+    const section = (title, items, cls) => {
+      if (!items.length) return;
+      const h = document.createElement("div"); h.className = "sec"; h.textContent = title; list.appendChild(h);
+      const g = document.createElement("div"); g.className = "grid " + (cls || ""); items.forEach(([r, i]) => g.appendChild(beanCard(r, i))); list.appendChild(g);
+    };
+    section("On the shelf", shelf); section("Earlier coffees", earlier, "earlier");
+  }
+  async function loadCoffee(i) {
+    const r = pickData[i]; if (!r) return;
+    const st = S.machine && S.machine.state && S.machine.state.state;
+    if (st === "espresso" || st === "steam" || st === "hotWater" || st === "flush") { toast("Wait until the machine is free"); return; }
+    const c = Object.assign({}, r.shot.workflow.context || {});
+    c.grinderSetting = plainGrind(c.grinderSetting, c.grinderModel);
+    if (r.batch) c.beanBatchId = r.batch.id;
+    c.coffeeName = r.bean.name; c.coffeeRoaster = r.bean.roaster || c.coffeeRoaster;
+    try {
+      const res = await fetch(API + "/api/v1/workflow", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile: r.shot.workflow.profile, context: c }) });
+      if (!res.ok) throw new Error(res.status);
+      applyWorkflow(await get("/api/v1/workflow"));
+      $("picker").classList.remove("on");
+      toast(r.bean.name + " loaded \u00b7 grind " + fmtGrind(c.grinderSetting, c.grinderModel));
+    } catch (e) { toast("Could not load that coffee"); }
+  }
+  $("switchBtn").addEventListener("click", (e) => { e.stopPropagation(); openPicker(); });
+  document.querySelector(".card.coffee").addEventListener("click", openPicker);
+  $("pickClose").addEventListener("click", () => $("picker").classList.remove("on"));
 
   // ---------- live shot ----------
   function startLive() { S.live = { t0: Date.now(), pourT0: null, pts: [], p: 0, f: 0, c: 0 }; $("lastPanel").hidden = true; $("livePanel").hidden = false; }
