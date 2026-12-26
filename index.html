@@ -518,7 +518,7 @@
     add("bn", r.bean.name); add("br", r.bean.roaster || "");
     const row = document.createElement("div"); row.className = "row";
     const g = document.createElement("div"); g.className = "g"; g.textContent = fmtGrind(c.grinderSetting, c.grinderModel);
-    const gl = document.createElement("div"); gl.className = "gl"; gl.textContent = "last grind";
+    const gl = document.createElement("div"); gl.className = "gl"; gl.textContent = r.plan ? "planned grind" : "last grind";
     row.append(g, gl); btn.appendChild(row);
     add("meta", [p.title, (c.targetDoseWeight ? c.targetDoseWeight + " g in" : ""), (c.targetYield ? c.targetYield + " g out" : "")].filter(Boolean).join(" \u00b7 "));
     const left = r.batch && isFinite(r.batch.weightRemaining) ? Math.round(r.batch.weightRemaining) + " g left" : "";
