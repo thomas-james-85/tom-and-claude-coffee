@@ -190,6 +190,16 @@
   .wand .stop { padding: 18px 40px; border-radius: 999px; border: 0; background: var(--red); color: #fff; font: inherit; font-size: 21px; font-weight: 700; cursor: pointer; }
   .wand .bar { width: 420px; height: 10px; border-radius: 99px; background: var(--line); overflow: hidden; }
   .wand .bar i { display: block; height: 100%; width: 0; background: var(--coffee); transition: width .4s ease; }
+  .maint { display: inline-flex; align-items: center; gap: 9px; }
+  .mdot { width: 10px; height: 10px; border-radius: 50%; background: var(--soft); }
+  .mdot.green { background: var(--green); } .mdot.amber { background: var(--amber); } .mdot.red { background: var(--red); }
+  .mlist { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; max-width: 1100px; }
+  .mrow { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 24px 26px; display: flex; flex-direction: column; gap: 12px; }
+  .mrow .mt { font-size: 24px; font-weight: 700; }
+  .mrow .md { font-size: 15.5px; color: var(--muted); line-height: 1.45; }
+  .mrow .ms { display: inline-flex; align-items: center; gap: 9px; align-self: flex-start; padding: 8px 15px; border-radius: 999px; background: var(--paper); font-size: 15.5px; font-weight: 600; }
+  .mrow .mgo { align-self: flex-start; margin-top: 6px; padding: 13px 26px; border-radius: 999px; border: 0; background: var(--coffee); color: #fff; font-size: 17px; font-weight: 700; }
+  .mkey { margin-top: 22px; font-size: 14px; color: var(--soft); }
 </style>
 </head>
 <body>
@@ -257,8 +267,7 @@
 <footer>
   <div id="foot">Changes are made through Claude</div>
   <div class="btns">
-    <button id="wandBtn" type="button">Wand clean</button>
-    <button id="cleanBtn" type="button">Spring Clean</button>
+    <button id="maintBtn" type="button" class="maint"><span class="mdot" id="maintDot"></span>Maintenance</button>
     <button id="sleepBtn" type="button">Sleep</button>
     <button id="streamBtn" type="button">Open Streamline</button>
   </div>
@@ -285,6 +294,26 @@
     <div class="msg2" id="wandMsg"></div>
     <div class="warn" id="wandWarn">Keep your hands clear: the wand and the jug get hot.</div>
     <button class="go" id="wandGo" type="button">Start cleaning</button>
+  </div>
+</div>
+<div class="picker" id="maint" aria-label="Maintenance">
+  <div class="head"><h2>Maintenance</h2><button class="close" id="maintClose" type="button">Close</button></div>
+  <div class="scroll">
+    <div class="mlist">
+      <div class="mrow">
+        <div class="mt">Group head: Spring Clean</div>
+        <div class="md">Weber Spring Clean tool on the group. One run with detergent, then one with water. Your coffee recipe comes back by itself afterwards.</div>
+        <div class="ms"><span class="mdot" id="mSpringDot"></span><span id="mSpringText">Checking</span></div>
+        <button class="mgo" id="cleanBtn" type="button">Spring Clean</button>
+      </div>
+      <div class="mrow">
+        <div class="mt">Steam wand clean</div>
+        <div class="md">Ten bursts into a jug of wand cleaner, then ten into clean water. You press steam on the machine, the tablet stops each burst.</div>
+        <div class="ms"><span class="mdot" id="mWandDot"></span><span id="mWandText">Checking</span></div>
+        <button class="mgo" id="wandBtn" type="button">Wand clean</button>
+      </div>
+    </div>
+    <div class="mkey">Green: done in the last 7 days · Amber: 7 to 10 days · Red: over 10 days</div>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -706,7 +735,7 @@
       if (!isCleaning()) { cleanRuns = 0; return; }
       cleanRuns++;
       if (cleanRuns === 1) toast("Run 1 done \u00b7 rinse the Spring Clean and press start again with water only");
-      else setTimeout(() => { if (isCleaning()) { cleanRuns = 0; endClean(true); } }, 4000);
+      else { markDone("spring"); setTimeout(() => { if (isCleaning()) { cleanRuns = 0; endClean(true); } }, 4000); }
     }
   }, 1000);
 
@@ -759,12 +788,53 @@
     const ok = await runCycles(wandPhase === "intro" ? "Cleaning" : "Rinsing");
     if (!ok) { wandView(); return; }
     wandPhase = wandPhase === "intro" ? "rinseIntro" : "done"; wandView();
+    if (wandPhase === "done") markDone("wand");
   });
   $("wandBtn").addEventListener("click", () => { if (!wandBusy) { wandPhase = "intro"; $("wandBar").style.width = "0"; wandView(); } $("wand").classList.add("on"); });
   $("wandClose").addEventListener("click", async () => {
     if (wandBusy) { wandAbort = true; if (mState() === "steam") { try { await setState("idle"); } catch (e) {} } }
     $("wand").classList.remove("on");
   });
+
+  // ---------- maintenance ----------
+  const MAINT_NS = "/api/v1/store/tom-and-claude-coffee/maintenance";
+  let maint = { spring: null, wand: null };
+  const ageDays = (iso) => iso ? (Date.now() - new Date(iso).getTime()) / 864e5 : Infinity;
+  const level = (iso) => { const d = ageDays(iso); return d <= 7 ? "green" : d <= 10 ? "amber" : "red"; };
+  const ageText = (iso) => {
+    if (!iso) return "Not done yet";
+    const d = Math.floor(ageDays(iso));
+    return "Done " + (d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago") + " \u00b7 " + ddmmyyyy(iso);
+  };
+  async function loadMaint() {
+    let rec = {}; try { rec = (await get(MAINT_NS)) || {}; } catch (e) {}
+    let lastSpring = null;
+    try {
+      const sh = await get("/api/v1/shots?limit=1&profileTitle=" + encodeURIComponent("Cleaning/Weber Spring Clean"));
+      const it = (sh.items || sh || [])[0]; if (it) lastSpring = it.timestamp;
+    } catch (e) {}
+    const later = (a, b) => (!a ? b : !b ? a : (String(a) > String(b) ? a : b));
+    maint = { spring: later(lastSpring, rec.spring), wand: rec.wand || null };
+    renderMaint();
+  }
+  async function markDone(key) {
+    let rec = {}; try { rec = (await get(MAINT_NS)) || {}; } catch (e) {}
+    rec[key] = new Date().toISOString();
+    try { await fetch(API + MAINT_NS, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rec) }); } catch (e) {}
+    maint[key] = rec[key]; renderMaint();
+  }
+  function renderMaint() {
+    const ls = level(maint.spring), lw = level(maint.wand);
+    const worst = [ls, lw].includes("red") ? "red" : [ls, lw].includes("amber") ? "amber" : "green";
+    $("maintDot").className = "mdot " + worst;
+    $("mSpringDot").className = "mdot " + ls; setText("mSpringText", ageText(maint.spring));
+    $("mWandDot").className = "mdot " + lw; setText("mWandText", ageText(maint.wand));
+  }
+  $("maintBtn").addEventListener("click", () => { loadMaint(); $("maint").classList.add("on"); });
+  $("maintClose").addEventListener("click", () => $("maint").classList.remove("on"));
+  $("cleanBtn").addEventListener("click", () => $("maint").classList.remove("on"));
+  $("wandBtn").addEventListener("click", () => $("maint").classList.remove("on"));
+  loadMaint(); setInterval(loadMaint, 10 * 60 * 1000);
 
   // ---------- live shot ----------
   function startLive() { S.live = { t0: Date.now(), pourT0: null, pts: [], p: 0, f: 0, c: 0 }; $("lastPanel").hidden = true; $("livePanel").hidden = false; }
