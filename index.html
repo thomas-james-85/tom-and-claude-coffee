@@ -722,26 +722,30 @@
   function wandView() {
     const go = $("wandGo");
     go.className = "go"; go.hidden = false;
-    if (wandPhase === "intro") { setText("wandBig", "Cleaning solution"); setText("wandMsg", "Put a jug of steam wand cleaner under the wand with the tip well under the surface, then tap Start."); go.textContent = "Start cleaning"; }
+    if (wandPhase === "intro") { setText("wandBig", "Cleaning solution"); setText("wandMsg", "Put a jug of steam wand cleaner under the wand with the tip well under the surface, then tap Start. You'll press the steam button on the machine ten times, and the tablet stops each burst for you."); go.textContent = "Start cleaning"; }
     if (wandPhase === "rinseIntro") { setText("wandBig", "Now rinse"); setText("wandMsg", "Empty the jug, fill it with clean water, put the tip back under the surface, then tap Start rinse."); go.textContent = "Start rinse"; }
     if (wandPhase === "done") { setText("wandBig", "All clean"); setText("wandMsg", "Give the tip a wipe and you're done."); go.textContent = "Done"; $("wandBar").style.width = "100%"; }
   }
+  // The DE1's group head controller only lets steam start from its own button, so each burst starts with a press
+  // on the machine; the tablet stops it after a few seconds and counts.
   async function runCycles(label) {
     wandBusy = true; wandAbort = false;
     const go = $("wandGo"); go.className = "stop"; go.textContent = "Stop";
     try {
       for (let i = 1; i <= WAND.cycles && !wandAbort; i++) {
-        setText("wandBig", label + " " + i + " of " + WAND.cycles); setText("wandMsg", "Steaming");
+        setText("wandBig", label + " " + i + " of " + WAND.cycles);
+        setText("wandMsg", "Press the steam button on the machine");
         $("wandBar").style.width = ((i - 1) / WAND.cycles * 100) + "%";
-        await setState("steam");
-        if (!(await waitFor(() => mState() === "steam", 20000))) { if (!wandAbort) throw new Error("steam did not start"); break; }
+        await waitFor(() => mState() === "steam", 10 * 60 * 1000);
+        if (wandAbort || mState() !== "steam") break;
+        setText("wandMsg", "Steaming");
         await sleepMs(WAND.steamSecs * 1000);
-        await setState("idle");
+        if (mState() === "steam") await setState("idle");
         setText("wandMsg", "Drawing back through the wand");
         await waitFor(() => mState() !== "steam", 20000);
         await sleepMs(WAND.restSecs * 1000);
       }
-      $("wandBar").style.width = "100%";
+      $("wandBar").style.width = wandAbort ? $("wandBar").style.width : "100%";
       return !wandAbort;
     } catch (e) {
       try { await setState("idle"); } catch (_) {}
@@ -749,7 +753,7 @@
     } finally { wandBusy = false; }
   }
   $("wandGo").addEventListener("click", async () => {
-    if (wandBusy) { wandAbort = true; try { await setState("idle"); } catch (e) {} setText("wandMsg", "Stopped"); return; }
+    if (wandBusy) { wandAbort = true; if (mState() === "steam") { try { await setState("idle"); } catch (e) {} } setText("wandMsg", "Stopped"); return; }
     if (wandPhase === "done") { $("wand").classList.remove("on"); return; }
     if (!["idle"].includes(mState())) { toast(mState() === "sleeping" ? "Wake the machine first" : "Wait until the machine is free"); return; }
     const ok = await runCycles(wandPhase === "intro" ? "Cleaning" : "Rinsing");
@@ -758,7 +762,7 @@
   });
   $("wandBtn").addEventListener("click", () => { if (!wandBusy) { wandPhase = "intro"; $("wandBar").style.width = "0"; wandView(); } $("wand").classList.add("on"); });
   $("wandClose").addEventListener("click", async () => {
-    if (wandBusy) { wandAbort = true; try { await setState("idle"); } catch (e) {} }
+    if (wandBusy) { wandAbort = true; if (mState() === "steam") { try { await setState("idle"); } catch (e) {} } }
     $("wand").classList.remove("on");
   });
 
