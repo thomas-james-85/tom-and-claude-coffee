@@ -200,6 +200,12 @@
   .mrow .ms { display: inline-flex; align-items: center; gap: 9px; align-self: flex-start; padding: 8px 15px; border-radius: 999px; background: var(--paper); font-size: 15.5px; font-weight: 600; }
   .mrow .mgo { align-self: flex-start; margin-top: 6px; padding: 13px 26px; border-radius: 999px; border: 0; background: var(--coffee); color: #fff; font-size: 17px; font-weight: 700; }
   .mkey { margin-top: 22px; font-size: 14px; color: var(--soft); }
+  .scrow { display: flex; align-items: center; gap: 18px; width: 560px; text-align: left; padding: 18px 22px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
+  .scrow .sci { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 22px; font-weight: 800; background: var(--paper); flex: none; }
+  .scrow .sct { font-size: 21px; font-weight: 700; } .scrow .scn { font-size: 15.5px; color: var(--muted); margin-top: 3px; }
+  .scrow.warnrow { border-color: var(--amber); } .scrow.warnrow .sci { background: var(--amber); color: #fff; }
+  .scrow.good { border-color: var(--green); } .scrow.bad { border-color: var(--red); } .scrow.bad .scn { color: var(--red); font-weight: 600; }
+  .wand .go:disabled { opacity: 0.35; cursor: not-allowed; }
 </style>
 </head>
 <body>
@@ -314,6 +320,14 @@
       </div>
     </div>
     <div class="mkey">Green: done in the last 7 days · Amber: 7 to 10 days · Red: over 10 days</div>
+  </div>
+</div>
+<div class="picker wand" id="springCheck" aria-label="Before the Spring Clean">
+  <div class="head"><h2>Before the Spring Clean</h2><button class="close" id="scClose" type="button">Cancel</button></div>
+  <div class="wbody">
+    <div class="scrow warnrow"><div class="sci">!</div><div><div class="sct">Empty the drip tray</div><div class="scn">The clean sends a lot of water into it.</div></div></div>
+    <div class="scrow" id="scWaterRow"><div class="sci">&#x1F4A7;</div><div><div class="sct" id="scWater">Checking the tank</div><div class="scn" id="scWaterNote"></div></div></div>
+    <button class="go" id="scGo" type="button">Drip tray's empty, load the clean</button>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -525,6 +539,7 @@
   function onWater(w) {
     if (!w || !isFinite(w.currentLevel)) return;
     const ml = mmToMl(w.currentLevel), refill = isFinite(w.refillLevel) ? Number(w.refillLevel) : 5;
+    S.waterMl = ml; if (typeof renderSpringCheck === "function") renderSpringCheck();
     const el = $("water"); el.hidden = false;
     $("waterFill").style.height = Math.max(4, Math.min(100, ml / TANK_ML * 100)) + "%";
     setText("waterText", ml >= 1000 ? (ml / 1000).toFixed(1) + " L" : ml + " ml");
@@ -722,7 +737,22 @@
     } catch (e) { if (!silent) toast("Could not restore your recipe"); }
   }
   function renderCleanBtn() { setText("cleanBtn", isCleaning() ? "Back to coffee" : "Spring Clean"); }
-  $("cleanBtn").addEventListener("click", () => (isCleaning() ? endClean(false) : startClean()));
+  // before a Spring Clean: empty the drip tray and have at least 500 ml in the tank
+  const SPRING_MIN_ML = 500;
+  function renderSpringCheck() {
+    if (!$("springCheck")) return;
+    const ml = S.waterMl, ok = isFinite(ml) && ml >= SPRING_MIN_ML;
+    setText("scWater", isFinite(ml) ? (ml >= 1000 ? (ml / 1000).toFixed(1) + " L" : ml + " ml") + " in the tank" : "Checking the tank");
+    $("scWaterRow").className = "scrow " + (ok ? "good" : "bad");
+    setText("scWaterNote", ok ? "Enough water" : "Needs at least 500 ml. Top up the tank first.");
+    $("scGo").disabled = !ok;
+  }
+  $("cleanBtn").addEventListener("click", () => {
+    if (isCleaning()) { endClean(false); return; }
+    renderSpringCheck(); $("springCheck").classList.add("on");
+  });
+  $("scGo").addEventListener("click", () => { $("springCheck").classList.remove("on"); startClean(); });
+  $("scClose").addEventListener("click", () => $("springCheck").classList.remove("on"));
   setInterval(renderCleanBtn, 1000);
   // put the recipe back automatically once a cleaning run has finished
   let wasEspresso = false, cleanRuns = 0;
