@@ -491,25 +491,30 @@
     $("picker").classList.add("on");
     const list = $("pickList"); list.innerHTML = '<div class="msg">Loading your coffees</div>';
     try {
+      let plans = {}; try { plans = await get("/api/v1/store/tom-and-claude-coffee/plans") || {}; } catch (e) { plans = {}; }
       const beansRes = await get("/api/v1/beans"); const beans = (beansRes.items || beansRes || []).filter(b => !b.archived);
       const rows = await Promise.all(beans.map(async (b) => {
         const [bt, sh] = await Promise.all([get("/api/v1/beans/" + b.id + "/batches").catch(() => []), get("/api/v1/shots?limit=1&beanId=" + encodeURIComponent(b.id)).catch(() => [])]);
         const batches = (bt.items || bt || []).filter(x => !x.archived);
         const batch = batches.sort((a, c) => String(c.roastDate || c.createdAt).localeCompare(String(a.roastDate || a.createdAt)))[0] || null;
         const shot = (sh.items || sh || [])[0] || null;
-        return { bean: b, batch, shot };
+        // a plan set after the last shot is what we agreed to try next
+        const plan = plans[b.id] && plans[b.id].profile && (!shot || String(plans[b.id].setAt) > String(shot.timestamp)) ? plans[b.id] : null;
+        return { bean: b, batch, shot, plan };
       }));
-      pickData = rows.filter(r => r.shot && r.shot.workflow && r.shot.workflow.profile)
-        .sort((a, c) => String(c.shot.timestamp).localeCompare(String(a.shot.timestamp)));
+      const when = (r) => String(r.plan ? r.plan.setAt : r.shot.timestamp);
+      pickData = rows.filter(r => r.plan || (r.shot && r.shot.workflow && r.shot.workflow.profile))
+        .sort((a, c) => when(c).localeCompare(when(a)));
       renderPicker();
     } catch (e) { list.innerHTML = '<div class="msg">Could not load your coffees. Try again in a moment.</div>'; }
   }
   function beanCard(r, i) {
-    const c = r.shot.workflow.context || {}, p = r.shot.workflow.profile || {};
+    const src = r.plan || r.shot.workflow;
+    const c = Object.assign({}, (r.shot && r.shot.workflow && r.shot.workflow.context) || {}, src.context || {}), p = src.profile || {};
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "bean";
     if (S.batchId && r.batch && r.batch.id === S.batchId) btn.classList.add("current");
     const add = (cls, txt) => { if (!txt) return; const d = document.createElement("div"); d.className = cls; d.textContent = txt; btn.appendChild(d); return d; };
-    if (btn.classList.contains("current")) add("tag", "Loaded now");
+    if (btn.classList.contains("current")) add("tag", "Loaded now"); else if (r.plan) add("tag", "Ready for next shot");
     add("bn", r.bean.name); add("br", r.bean.roaster || "");
     const row = document.createElement("div"); row.className = "row";
     const g = document.createElement("div"); g.className = "g"; g.textContent = fmtGrind(c.grinderSetting, c.grinderModel);
@@ -518,8 +523,8 @@
     add("meta", [p.title, (c.targetDoseWeight ? c.targetDoseWeight + " g in" : ""), (c.targetYield ? c.targetYield + " g out" : "")].filter(Boolean).join(" \u00b7 "));
     const left = r.batch && isFinite(r.batch.weightRemaining) ? Math.round(r.batch.weightRemaining) + " g left" : "";
     const roast = r.batch && r.batch.roastDate ? "roasted " + ddmmyyyy(r.batch.roastDate).slice(0, 5) : "";
-    add("meta", ["last shot " + ddmmyyyy(r.shot.timestamp), roast, left].filter(Boolean).join(" \u00b7 "));
-    const note = r.shot.annotations && r.shot.annotations.espressoNotes; add("note", note || "");
+    add("meta", [r.shot ? "last shot " + ddmmyyyy(r.shot.timestamp) : "no shots yet", roast, left].filter(Boolean).join(" \u00b7 "));
+    const note = r.plan ? r.plan.note : (r.shot.annotations && r.shot.annotations.espressoNotes); add("note", note || "");
     btn.addEventListener("click", () => loadCoffee(i));
     return btn;
   }
@@ -539,16 +544,17 @@
     const r = pickData[i]; if (!r) return;
     const st = S.machine && S.machine.state && S.machine.state.state;
     if (st === "espresso" || st === "steam" || st === "hotWater" || st === "flush") { toast("Wait until the machine is free"); return; }
-    const c = Object.assign({}, r.shot.workflow.context || {});
+    const src = r.plan || r.shot.workflow;
+    const c = Object.assign({}, (r.shot && r.shot.workflow && r.shot.workflow.context) || {}, src.context || {});
     c.grinderSetting = plainGrind(c.grinderSetting, c.grinderModel);
     if (r.batch) c.beanBatchId = r.batch.id;
     c.coffeeName = r.bean.name; c.coffeeRoaster = r.bean.roaster || c.coffeeRoaster;
     try {
-      const res = await fetch(API + "/api/v1/workflow", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile: r.shot.workflow.profile, context: c }) });
+      const res = await fetch(API + "/api/v1/workflow", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ profile: src.profile, context: c }) });
       if (!res.ok) throw new Error(res.status);
       applyWorkflow(await get("/api/v1/workflow"));
       $("picker").classList.remove("on");
-      toast(r.bean.name + " loaded \u00b7 grind " + fmtGrind(c.grinderSetting, c.grinderModel));
+      toast(r.bean.name + (r.plan ? " planned recipe" : "") + " loaded \u00b7 grind " + fmtGrind(c.grinderSetting, c.grinderModel));
     } catch (e) { toast("Could not load that coffee"); }
   }
   $("switchBtn").addEventListener("click", (e) => { e.stopPropagation(); openPicker(); });
