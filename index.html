@@ -870,6 +870,7 @@
   function endLive() {
     S.live = null; $("livePanel").hidden = true; $("lastPanel").hidden = false;
     setTimeout(loadLast, 2500); setTimeout(loadLast, 7000);
+    setTimeout(() => { if (S.batchId) loadBean(S.batchId); }, 8000);
   }
   let raf = 0;
   function scheduleRender() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; renderStatus(); if (S.live) renderLive(); }); }
@@ -979,7 +980,8 @@
   setInterval(() => get("/api/v1/machine/waterLevels").then(onWater).catch(() => {}), 60000);
   async function poll() {
     try { applyWorkflow(await get("/api/v1/workflow")); } catch (e) {}
-    if (S.batchId && !S.batch) loadBean(S.batchId);
+    // refresh the bag every poll so grams left and days off roast stay current after each shot
+    if (S.batchId) loadBean(S.batchId);
   }
   poll(); loadLast();
   setInterval(poll, 30000);
