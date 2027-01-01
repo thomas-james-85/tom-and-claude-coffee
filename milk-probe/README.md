@@ -8,7 +8,7 @@ A Bluetooth thermometer that clips to the milk jug. The Tom & Claude's Coffee sk
 |---|---|
 | Seeed Studio XIAO ESP32-C3 | Small ESP32 with Bluetooth LE and a built-in LiPo charger (BAT+ / BAT- pads on the back) |
 | MAX31855 K-type thermocouple breakout, 3.3 V | Adafruit 269 or a compatible 3.3 V board |
-| K-type thermocouple probe, **ungrounded (insulated junction)**, 1.5 mm or thinner stainless sheath, 100 to 150 mm long | Ungrounded matters: the MAX31855 reports a fault with a grounded junction, and the sheath will touch the metal jug. Thinner reacts faster. |
+| K-type thermocouple probe, **ungrounded (insulated junction)**, 1.5 mm or thinner stainless sheath, 150 mm long | Chosen: Thermosense TPM mineral insulated probe with pot seal, Type K, 1.5 mm, 150 mm (insulated junction as standard). The 6 x 31 mm pot seal clamps into the housing. Shorten the 2 m tail to about 100 mm. Ungrounded matters: the MAX31855 reports a fault with a grounded junction, and the sheath will touch the metal jug. |
 | 3.7 V LiPo, 300 to 500 mAh, JST-PH or bare leads | Lives in the housing on the outside of the jug, away from steam |
 | Mini slide switch | On the battery positive lead |
 | 2 x 220 kΩ resistors | Battery voltage divider into A0 |
@@ -23,7 +23,7 @@ A Bluetooth thermometer that clips to the milk jug. The Tom & Claude's Coffee sk
 | D9 (MISO) | DO |
 | D7 | CS |
 
-Thermocouple: yellow (+) and red (-) into the MAX31855 screw terminal. If readings fall as the milk heats, swap the two wires.
+Thermocouple into the MAX31855 screw terminal: green (+) and white (-) on UK/IEC colour cable such as the Thermosense tail, or yellow (+) and red (-) on US colour cable. If readings fall as the milk heats, swap the two wires.
 
 Battery: LiPo + to switch to XIAO BAT+, LiPo - to BAT-. Divider: LiPo + to 220 kΩ to A0 to 220 kΩ to GND.
 
