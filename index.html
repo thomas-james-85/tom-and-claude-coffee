@@ -900,12 +900,14 @@
 
   // ---------- milk probe ----------
   // Reads the TC Milk Probe sensor, shows the milk temperature while steaming and stops the steam
-  // a little early. The lead is learned from how far the milk carries on rising after each stop.
+  // a little early. It stops when temp + rate x lag reaches the target, so a small jug (fast rise) stops
+  // earlier than a big one (slow rise). The lag, in seconds, is learned from the rise after each stop:
+  // lag = rise / rate at the stop. That works for either jug and any amount of milk.
   const MP_NS = "/api/v1/store/tom-and-claude-coffee/milkProbe";
-  const MP = { id: null, temp: null, battery: null, at: 0, cfg: { target: 58, lead: 3, auto: true },
-    stopped: false, stopTemp: null, peak: null, watchUntil: 0, wasSteam: false, sock: null };
+  const MP = { id: null, temp: null, battery: null, at: 0, cfg: { target: 58, lag: 2.5, auto: true },
+    hist: [], rate: 0, stopRate: 0, stopped: false, stopTemp: null, peak: null, watchUntil: 0, wasSteam: false, sock: null };
   const mpFresh = () => MP.temp != null && Date.now() - MP.at < 3000;
-  async function mpLoadCfg() { try { const c = await get(MP_NS); if (c) Object.assign(MP.cfg, c); } catch (e) {} mpRenderSet(); }
+  async function mpLoadCfg() { try { const c = await get(MP_NS); if (c) { Object.assign(MP.cfg, c); delete MP.cfg.lead; if (!(MP.cfg.lag > 0)) MP.cfg.lag = 2.5; } } catch (e) {} mpRenderSet(); }
   function mpSaveCfg() { fetch(API + MP_NS, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(MP.cfg) }).catch(() => {}); }
   async function mpFind() {
     try {
@@ -917,10 +919,18 @@
         MP.sock = socket("/ws/v1/sensors/" + encodeURIComponent(id) + "/snapshot", (m) => {
           const v = m && m.values; if (!v || !isFinite(v.milkTemperature)) return;
           MP.temp = Number(v.milkTemperature); MP.battery = isFinite(v.battery) ? Number(v.battery) : null; MP.at = Date.now();
+          mpRate();
           mpTick();
         });
       }
     } catch (e) {}
+  }
+  // Rate of rise in °C/s over the last 1.5 s of readings.
+  function mpRate() {
+    const now = MP.at; MP.hist.push([now, MP.temp]);
+    while (MP.hist.length && now - MP.hist[0][0] > 1500) MP.hist.shift();
+    const a = MP.hist[0], dt = (now - a[0]) / 1000;
+    MP.rate = dt >= 0.8 ? Math.max(0, (MP.temp - a[1]) / dt) : 0;
   }
   function mpTick() {
     const pill = $("milkPill");
@@ -936,8 +946,8 @@
       $("svBar").style.width = Math.max(0, Math.min(100, MP.temp / MP.cfg.target * 100)) + "%";
       setText("svTarget", "Stopping at " + MP.cfg.target + "°C" + (MP.cfg.auto ? "" : " (auto-stop off)"));
     }
-    if (steaming && mpFresh() && MP.cfg.auto && !MP.stopped && MP.temp >= MP.cfg.target - MP.cfg.lead) {
-      MP.stopped = true; MP.stopTemp = MP.temp; MP.peak = MP.temp; MP.watchUntil = Date.now() + 8000;
+    if (steaming && mpFresh() && MP.cfg.auto && !MP.stopped && MP.temp + MP.rate * MP.cfg.lag >= MP.cfg.target) {
+      MP.stopped = true; MP.stopRate = MP.rate; MP.stopTemp = MP.temp; MP.peak = MP.temp; MP.watchUntil = Date.now() + 8000;
       setText("svNote", "Stopped at " + MP.temp.toFixed(1) + "°C");
       fetch(API + "/api/v1/machine/state/idle", { method: "PUT" }).catch(() => {});
       setTimeout(mpLearn, 8000);
@@ -947,8 +957,9 @@
   function mpLearn() {
     if (MP.stopTemp == null || MP.peak == null) return;
     const rise = MP.peak - MP.stopTemp;
-    if (rise >= 0 && rise < 12) {
-      MP.cfg.lead = Math.round((MP.cfg.lead * 0.5 + rise * 0.5) * 10) / 10;
+    if (rise >= 0 && rise < 12 && MP.stopRate > 0.2) {
+      const lag = Math.min(8, rise / MP.stopRate);
+      MP.cfg.lag = Math.round((MP.cfg.lag * 0.5 + lag * 0.5) * 10) / 10;
       mpSaveCfg(); mpRenderSet();
     }
     setText("svNote", "Finished at " + MP.peak.toFixed(1) + "°C");
@@ -956,7 +967,7 @@
   }
   function mpRenderSet() {
     setText("msTarget", MP.cfg.target + "°C");
-    setText("msInfo", "Stops " + MP.cfg.lead.toFixed(1) + "° early to allow for the rise after the steam stops. This adjusts itself after every jug.");
+    setText("msInfo", "Stops about " + MP.cfg.lag.toFixed(1) + " s early to allow for the rise after the steam stops, so a small jug stops earlier than a big one. Works with both jugs and adjusts itself after every jug.");
     setText("msToggle", MP.cfg.auto ? "Auto-stop is on" : "Auto-stop is off");
   }
   $("milkPill").addEventListener("click", () => { mpRenderSet(); $("milkSet").classList.add("on"); });

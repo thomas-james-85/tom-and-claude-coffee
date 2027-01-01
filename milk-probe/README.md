@@ -50,3 +50,7 @@ When a probe is connected:
 - the steam stops at target minus the learned lead, then the skin watches how far the milk keeps rising and updates the lead
 
 Auto-stop never runs during the steam wand clean.
+
+## Both jugs
+
+The skin works with the 350 ml and 600 ml Decent jugs without being told which is in use. It watches how fast the milk is heating and stops when the temperature plus rate × lag reaches the target. A small jug heats faster, so it stops earlier. The lag (seconds) is learned after every jug from how far the milk carries on rising once the steam stops.
