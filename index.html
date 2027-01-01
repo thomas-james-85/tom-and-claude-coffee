@@ -206,6 +206,22 @@
   .scrow.warnrow { border-color: var(--amber); } .scrow.warnrow .sci { background: var(--amber); color: #fff; }
   .scrow.good { border-color: var(--green); } .scrow.bad { border-color: var(--red); } .scrow.bad .scn { color: var(--red); font-weight: 600; }
   .wand .go:disabled { opacity: 0.35; cursor: not-allowed; }
+  .milkpill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 15px 7px 12px; border-radius: 999px; background: var(--card);
+    border: 1px solid var(--line); font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; }
+  .milkpill .mdrop { width: 10px; height: 14px; border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: #e9dccb; border: 2px solid var(--coffee); }
+  .steamview { position: fixed; inset: 0; z-index: 35; background: var(--paper); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    opacity: 0; pointer-events: none; transition: opacity .25s ease; }
+  .steamview.on { opacity: 1; pointer-events: auto; }
+  .steamview .lbl { font-size: 14px; font-weight: 700; letter-spacing: 0.2em; text-transform: uppercase; color: var(--soft); }
+  .steamview .big { font-size: 150px; font-weight: 700; letter-spacing: -0.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+  .steamview .big small { font-size: 48px; color: var(--muted); font-weight: 600; }
+  .steamview .tgt { font-size: 24px; color: var(--muted); }
+  .steamview .bar { width: 560px; height: 14px; border-radius: 99px; background: var(--line); overflow: hidden; }
+  .steamview .bar i { display: block; height: 100%; width: 0; background: var(--coffee); transition: width .15s linear; }
+  .steamview .note { font-size: 17px; color: var(--muted); min-height: 24px; }
+  .mset { display: flex; align-items: center; gap: 22px; }
+  .mset button { width: 64px; height: 64px; border-radius: 50%; font-size: 30px; font-weight: 700; }
+  .mset .v { font-size: 64px; font-weight: 700; min-width: 190px; text-align: center; font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -218,6 +234,7 @@
     </div>
   </div>
   <div class="top-right">
+    <button class="milkpill" id="milkPill" type="button" hidden><span class="mdrop"></span><span id="milkText">-</span></button>
     <div class="water" id="water" hidden><span class="tank"><span class="fill" id="waterFill"></span></span><span class="num" id="waterText">-</span><span class="sub" id="waterSub"></span></div>
     <div class="scale" id="scale"><span class="dot"></span><span id="scaleText">Scale</span><span class="unit" id="scaleUnit"></span></div>
     <div class="pill off" id="pill"><span class="dot"></span><span id="pillText">Connecting</span></div>
@@ -328,6 +345,22 @@
     <div class="scrow warnrow"><div class="sci">!</div><div><div class="sct">Empty the drip tray</div><div class="scn">The clean sends a lot of water into it.</div></div></div>
     <div class="scrow" id="scWaterRow"><div class="sci">&#x1F4A7;</div><div><div class="sct" id="scWater">Checking the tank</div><div class="scn" id="scWaterNote"></div></div></div>
     <button class="go" id="scGo" type="button">Drip tray's empty, load the clean</button>
+  </div>
+</div>
+<div class="steamview" id="steamView" aria-label="Steaming milk">
+  <div class="lbl">Milk</div>
+  <div class="big" id="svTemp">--<small>°C</small></div>
+  <div class="bar"><i id="svBar"></i></div>
+  <div class="tgt" id="svTarget"></div>
+  <div class="note" id="svNote"></div>
+</div>
+<div class="picker wand" id="milkSet" aria-label="Milk probe">
+  <div class="head"><h2>Milk probe</h2><button class="close" id="msClose" type="button">Done</button></div>
+  <div class="wbody">
+    <div class="lbl" style="font-size:14px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--soft)">Stop steam at</div>
+    <div class="mset"><button id="msDown" type="button">&minus;</button><div class="v" id="msTarget">58°C</div><button id="msUp" type="button">+</button></div>
+    <div class="msg2" id="msInfo"></div>
+    <button class="go" id="msToggle" type="button">Auto-stop is on</button>
   </div>
 </div>
 <div class="toast" id="toast"></div>
@@ -864,6 +897,74 @@
   $("cleanBtn").addEventListener("click", () => $("maint").classList.remove("on"));
   $("wandBtn").addEventListener("click", () => $("maint").classList.remove("on"));
   loadMaint(); setInterval(loadMaint, 10 * 60 * 1000);
+
+  // ---------- milk probe ----------
+  // Reads the TC Milk Probe sensor, shows the milk temperature while steaming and stops the steam
+  // a little early. The lead is learned from how far the milk carries on rising after each stop.
+  const MP_NS = "/api/v1/store/tom-and-claude-coffee/milkProbe";
+  const MP = { id: null, temp: null, battery: null, at: 0, cfg: { target: 58, lead: 3, auto: true },
+    stopped: false, stopTemp: null, peak: null, watchUntil: 0, wasSteam: false, sock: null };
+  const mpFresh = () => MP.temp != null && Date.now() - MP.at < 3000;
+  async function mpLoadCfg() { try { const c = await get(MP_NS); if (c) Object.assign(MP.cfg, c); } catch (e) {} mpRenderSet(); }
+  function mpSaveCfg() { fetch(API + MP_NS, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(MP.cfg) }).catch(() => {}); }
+  async function mpFind() {
+    try {
+      const list = await get("/api/v1/sensors");
+      const hit = (list || []).find((x) => x && x.info && (x.info.dataChannels || []).some((d) => d.key === "milkTemperature"));
+      const id = hit ? hit.info.id : null;
+      if (id && id !== MP.id) {
+        MP.id = id;
+        MP.sock = socket("/ws/v1/sensors/" + encodeURIComponent(id) + "/snapshot", (m) => {
+          const v = m && m.values; if (!v || !isFinite(v.milkTemperature)) return;
+          MP.temp = Number(v.milkTemperature); MP.battery = isFinite(v.battery) ? Number(v.battery) : null; MP.at = Date.now();
+          mpTick();
+        });
+      }
+    } catch (e) {}
+  }
+  function mpTick() {
+    const pill = $("milkPill");
+    pill.hidden = !mpFresh();
+    if (mpFresh()) setText("milkText", MP.temp.toFixed(1) + "°" + (MP.battery != null && MP.battery < 20 ? "  low battery" : ""));
+    const st = mState(), steaming = st === "steam" && !wandBusy;
+    if (steaming && !MP.wasSteam) { MP.stopped = false; MP.stopTemp = null; MP.peak = null; }
+    MP.wasSteam = steaming;
+    const show = (steaming && mpFresh()) || Date.now() < MP.watchUntil;
+    $("steamView").classList.toggle("on", show);
+    if (show && MP.temp != null) {
+      $("svTemp").firstChild.nodeValue = MP.temp.toFixed(1);
+      $("svBar").style.width = Math.max(0, Math.min(100, MP.temp / MP.cfg.target * 100)) + "%";
+      setText("svTarget", "Stopping at " + MP.cfg.target + "°C" + (MP.cfg.auto ? "" : " (auto-stop off)"));
+    }
+    if (steaming && mpFresh() && MP.cfg.auto && !MP.stopped && MP.temp >= MP.cfg.target - MP.cfg.lead) {
+      MP.stopped = true; MP.stopTemp = MP.temp; MP.peak = MP.temp; MP.watchUntil = Date.now() + 8000;
+      setText("svNote", "Stopped at " + MP.temp.toFixed(1) + "°C");
+      fetch(API + "/api/v1/machine/state/idle", { method: "PUT" }).catch(() => {});
+      setTimeout(mpLearn, 8000);
+    }
+    if (MP.stopTemp != null && Date.now() < MP.watchUntil && MP.temp > MP.peak) MP.peak = MP.temp;
+  }
+  function mpLearn() {
+    if (MP.stopTemp == null || MP.peak == null) return;
+    const rise = MP.peak - MP.stopTemp;
+    if (rise >= 0 && rise < 12) {
+      MP.cfg.lead = Math.round((MP.cfg.lead * 0.5 + rise * 0.5) * 10) / 10;
+      mpSaveCfg(); mpRenderSet();
+    }
+    setText("svNote", "Finished at " + MP.peak.toFixed(1) + "°C");
+    MP.stopTemp = null;
+  }
+  function mpRenderSet() {
+    setText("msTarget", MP.cfg.target + "°C");
+    setText("msInfo", "Stops " + MP.cfg.lead.toFixed(1) + "° early to allow for the rise after the steam stops. This adjusts itself after every jug.");
+    setText("msToggle", MP.cfg.auto ? "Auto-stop is on" : "Auto-stop is off");
+  }
+  $("milkPill").addEventListener("click", () => { mpRenderSet(); $("milkSet").classList.add("on"); });
+  $("msClose").addEventListener("click", () => $("milkSet").classList.remove("on"));
+  $("msUp").addEventListener("click", () => { MP.cfg.target = Math.min(75, MP.cfg.target + 1); mpSaveCfg(); mpRenderSet(); });
+  $("msDown").addEventListener("click", () => { MP.cfg.target = Math.max(40, MP.cfg.target - 1); mpSaveCfg(); mpRenderSet(); });
+  $("msToggle").addEventListener("click", () => { MP.cfg.auto = !MP.cfg.auto; mpSaveCfg(); mpRenderSet(); });
+  mpLoadCfg(); mpFind(); setInterval(mpFind, 10000); setInterval(mpTick, 250);
 
   // ---------- live shot ----------
   function startLive() { S.live = { t0: Date.now(), pourT0: null, pts: [], p: 0, f: 0, c: 0 }; $("lastPanel").hidden = true; $("livePanel").hidden = false; }
